@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">MusicBee Player</string>
+    <string name="app_name">Pocket Hi-Fi</string>
     <string name="playback_channel">Music playback</string>
     <string name="playback_pause">Pause</string>
     <string name="playback_play">Play</string>

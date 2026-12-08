@@ -84,7 +84,7 @@ export function Player({ onToSync }: { onToSync: () => void }) {
     </View>
     {!inQueue && !group && !searching && <View style={styles.masthead}>
       <Text style={[styles.eyebrow, { color: c.accent }]}>{t('localLibrary')}</Text>
-      <Text accessibilityRole="header" style={[styles.header, { color: c.text }]}>{t('music')}</Text>
+      <Text accessibilityRole="header" style={[styles.header, { color: c.text }]}>{t('appTitle')}</Text>
       <Text style={[styles.subtitle, { color: c.muted }]}>{t('trackCount', { count: p.library.length })}</Text>
     </View>}
     {searching && !inQueue && <TextInput accessibilityLabel={t('searchLibrary')} placeholder={t('searchLibrary')} placeholderTextColor={c.muted}
