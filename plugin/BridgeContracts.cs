@@ -47,7 +47,7 @@ namespace MusicBeeBridge
         Playlist[] Playlists();
         Playlist Playlist(string playlistId);
         string ReadTag(string trackId, string field);
-        void RequireTrackWritable(string trackId);
+        void RequireTrackWritable(string trackId, string field);
         void WriteTags(string trackId, Edit[] edits);
         void ReplacePlaylist(string playlistId, string[] trackIds);
         void RequirePlaylistWritable(string playlistId, string[] trackIds);

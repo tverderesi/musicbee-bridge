@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using MusicBeeBridge;
 
 namespace MusicBeePlugin
@@ -12,8 +13,9 @@ namespace MusicBeePlugin
         private readonly List<string> urls = new List<string>();
         private readonly Dictionary<string, string> trackUrls = new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly Dictionary<string, string> playlistUrls = new Dictionary<string, string>(StringComparer.Ordinal);
-        private DateTime tracksUntil;
-        private DateTime playlistsUntil;
+        private bool tracksIndexed;
+        private bool playlistsIndexed;
+        private int stopped;
 
         private static readonly Plugin.MetaDataType[] fields = {
             Plugin.MetaDataType.TrackTitle, Plugin.MetaDataType.Artist, Plugin.MetaDataType.Album, Plugin.MetaDataType.Genre
@@ -24,13 +26,22 @@ namespace MusicBeePlugin
         // A single request worker owns all calls, including the SDK's stateful playlist iterator.
         public void StartRequest()
         {
-            tracksUntil = default;
-            playlistsUntil = default;
+            RequireOnline();
+            tracksIndexed = false;
+            playlistsIndexed = false;
+        }
+
+        public void Stop() => Interlocked.Exchange(ref stopped, 1);
+
+        private void RequireOnline()
+        {
+            if (Volatile.Read(ref stopped) != 0) throw BridgeError.Unavailable();
         }
 
         private void TracksIndex()
         {
-            if (tracksUntil != default) return;
+            RequireOnline();
+            if (tracksIndexed) return;
             if (!api.Library_QueryFilesEx("domain=Library", out var source) || source == null) throw BridgeError.Unavailable();
             trackUrls.Clear();
             urls.Clear();
@@ -39,18 +50,24 @@ namespace MusicBeePlugin
                 trackUrls.Add(BridgeIds.Of("track", url), url);
                 urls.Add(url);
             }
-            tracksUntil = DateTime.UtcNow;
+            tracksIndexed = true;
         }
 
         private void PlaylistsIndex()
         {
-            if (playlistsUntil != default) return;
+            RequireOnline();
+            if (playlistsIndexed) return;
             if (!api.Playlist_QueryPlaylists()) throw BridgeError.Unavailable();
             playlistUrls.Clear();
             string url;
-            while (!string.IsNullOrEmpty(url = api.Playlist_QueryGetNextPlaylist()))
+            while (true)
+            {
+                RequireOnline();
+                url = api.Playlist_QueryGetNextPlaylist();
+                if (string.IsNullOrEmpty(url)) break;
                 playlistUrls[BridgeIds.Of("playlist", url)] = url;
-            playlistsUntil = DateTime.UtcNow;
+            }
+            playlistsIndexed = true;
         }
 
         private string MediaPath(string id)
@@ -72,6 +89,7 @@ namespace MusicBeePlugin
             TracksIndex();
             return urls.Skip(offset).Take(limit).Select(url =>
             {
+                RequireOnline();
                 if (!api.Library_GetFileTags(url, fields, out var tags) || tags == null || tags.Length != fields.Length)
                     throw BridgeError.Unavailable();
                 return new Track {
@@ -83,12 +101,22 @@ namespace MusicBeePlugin
         public IEnumerable<string> Genres()
         {
             TracksIndex();
-            foreach (string url in urls) yield return api.Library_GetFileTag(url, Plugin.MetaDataType.Genre) ?? "";
+            foreach (string url in urls)
+            {
+                RequireOnline();
+                if (!api.Library_GetFileTags(url, new[] { Plugin.MetaDataType.Genres }, out var tags) ||
+                    tags == null || tags.Length != 1) throw BridgeError.Unavailable();
+                yield return tags[0] ?? "";
+            }
         }
         public Playlist[] Playlists()
         {
             PlaylistsIndex();
-            return playlistUrls.Select(entry => new Playlist { id = entry.Key, name = api.Playlist_GetName(entry.Value) ?? "" })
+            return playlistUrls.Select(entry =>
+                {
+                    RequireOnline();
+                    return new Playlist { id = entry.Key, name = api.Playlist_GetName(entry.Value) ?? "" };
+                })
                 .OrderBy(entry => entry.name, StringComparer.OrdinalIgnoreCase).ThenBy(entry => entry.id, StringComparer.Ordinal).ToArray();
         }
         public Playlist Playlist(string playlistId)
@@ -121,21 +149,30 @@ namespace MusicBeePlugin
             return tags[0] ?? "";
         }
 
-        public void RequireTrackWritable(string trackId)
+        public void RequireTrackWritable(string trackId, string field)
         {
             var path = MediaPath(trackId);
             if (!Path.IsPathRooted(path) || path.StartsWith(@"\\", StringComparison.Ordinal) || !File.Exists(path))
                 throw BridgeError.Invalid("Media writes are limited to existing local files.");
+            if (field == "genre" || field == "artist")
+            {
+                var fieldType = field == "genre" ? Plugin.MetaDataType.Genres : Plugin.MetaDataType.MultiArtist;
+                if (!api.Library_GetFileTags(path, new[] { fieldType }, out var tags) || tags == null || tags.Length != 1)
+                    throw BridgeError.Unavailable();
+                if (BridgeService.SplitGenres(tags[0] ?? "").Take(2).Count() > 1)
+                    throw BridgeError.Invalid("Multi-value artist and genre tags are read-only pending native validation.");
+            }
         }
 
         public void WriteTags(string trackId, Edit[] edits)
         {
-            RequireTrackWritable(trackId);
             var path = MediaPath(trackId);
             foreach (var edit in edits)
             {
+                RequireOnline();
                 if (!api.Library_SetFileTag(path, Field(edit.field), edit.value)) throw BridgeError.Unavailable();
             }
+            RequireOnline();
             if (!api.Library_CommitTagsToFile(path)) throw BridgeError.Unavailable();
         }
 
@@ -158,7 +195,9 @@ namespace MusicBeePlugin
         public void ReplacePlaylist(string playlistId, string[] trackIds)
         {
             var path = PlaylistPath(playlistId);
-            if (!api.Playlist_SetFiles(path, trackIds.Select(MediaPath).ToArray())) throw BridgeError.Unavailable();
+            var urls = trackIds.Select(MediaPath).ToArray();
+            RequireOnline();
+            if (!api.Playlist_SetFiles(path, urls)) throw BridgeError.Unavailable();
         }
     }
 }

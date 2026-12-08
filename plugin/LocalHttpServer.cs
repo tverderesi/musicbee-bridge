@@ -19,6 +19,8 @@ namespace MusicBeeBridge
         private readonly byte[] authHash;
         private readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 6 * 1024 * 1024, RecursionLimit = 24 };
         private int disposed;
+        private Task worker;
+        public bool IsStopped => Volatile.Read(ref disposed) != 0 && (worker == null || worker.IsCompleted);
 
         public LocalHttpServer(int port, string token, BridgeService service, Action prepare)
         {
@@ -33,7 +35,7 @@ namespace MusicBeeBridge
         public void Start()
         {
             listener.Start();
-            _ = Task.Run((Action)Run);
+            worker = Task.Run((Action)Run);
         }
 
         private void Run()
@@ -179,7 +181,10 @@ namespace MusicBeeBridge
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref disposed, 1) == 0) listener.Abort();
+            if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+            listener.Abort();
+            try { worker?.Wait(TimeSpan.FromSeconds(1)); }
+            catch (AggregateException) { /* The listener is already closed. */ }
         }
     }
 }
