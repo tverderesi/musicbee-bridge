@@ -1,10 +1,12 @@
 import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
+import { z } from 'zod';
 import { localTracksSchema, snapshotSchema } from './entities/playback';
 
 import { preferencesSchema } from './entities/library';
 import type { Preferences } from './entities/library';
 
 type NativeLocalAudio = {
+  readCurrentTrackTags?: (id: string) => Promise<unknown>;
   readTrackArtwork?: (id: string) => Promise<unknown>;
   pickFolder?: () => Promise<unknown>;
   importDeviceLibrary?: () => Promise<unknown>;
@@ -20,6 +22,9 @@ type NativeLocalAudio = {
   snapshot: () => Promise<unknown>;
 };
 
+const tagText = z.string().trim().min(1).max(500);
+const tags = z.object({ title: tagText, artist: tagText, album: tagText.optional() });
+
 const native = NativeModules.MusicBeeLocalAudio as NativeLocalAudio | undefined;
 const requireNative = () => {
   if (!native) throw new Error('Native local audio unavailable');
@@ -29,6 +34,10 @@ const requireNative = () => {
 export const audio = {
   available: native !== undefined,
   observeExternalPlayback: Platform.OS === 'android',
+  readCurrentTrackTags: async (id: string) => {
+    const result = tags.safeParse(await native?.readCurrentTrackTags?.(id));
+    return result.success ? result.data : null;
+  },
   artwork: async (id: string) => {
     const value = await native?.readTrackArtwork?.(id);
     return typeof value === 'string' && value.length < 350000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : null;

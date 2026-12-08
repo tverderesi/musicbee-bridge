@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { canObserveLastFm, observeLastFmPlayback } from '../../last_fm/service';
 import { audio } from '../service';
 import { clampPosition, emptySnapshot, formatTime, mergeTracks, queuedNeighbor, shuffleTracks } from '../entities/playback';
 import type { LocalTrack, Repeat, Snapshot } from '../entities/playback';
@@ -25,7 +26,22 @@ export function usePlayback() {
   const running = useRef(false);
   const mounted = useRef(false);
   const generation = useRef(0);
-  function apply(next: Snapshot) {
+  const lastFmTags = useRef<{ id: string; tags?: Awaited<ReturnType<typeof audio.readCurrentTrackTags>> } | null>(null);
+  function apply(next: Snapshot, discontinuity = false) {
+    const id = next.trackId;
+    if (canObserveLastFm()) {
+      if (next.status === 'ready' || !id) lastFmTags.current = null;
+      if (id && next.durationMs > 30_000 && next.status === 'playing' && lastFmTags.current?.id !== id) {
+        const request = { id };
+        lastFmTags.current = request;
+        void audio.readCurrentTrackTags(id).then(tags => {
+          if (mounted.current && lastFmTags.current === request) lastFmTags.current = { id, tags };
+        }).catch(() => { /* Untagged and unavailable files are not sent. */ });
+      }
+      const known = lastFmTags.current?.id === id ? lastFmTags.current?.tags : null;
+      observeLastFmPlayback({ ...next, discontinuity, track: known && id ? { id, ...known } : undefined });
+    } else if (lastFmTags.current) lastFmTags.current = null;
+
     state.current = next;
     if (mounted.current) setSnapshot(next);
   }
@@ -171,7 +187,7 @@ export function usePlayback() {
     togglePlayback: () => run(async () => {
       if (state.current.status === 'playing') { apply(await audio.pause()); return; }
       if (state.current.trackId) {
-        if (state.current.status === 'ended') apply(await audio.seek(0));
+        if (state.current.status === 'ended') apply(await audio.seek(0), true);
         apply(await audio.play());
       } else {
         const track = (sequence.current ?? library.current)[0];
@@ -184,11 +200,11 @@ export function usePlayback() {
     }),
     seekFraction: (fraction: number) => run(async () => {
       if (!state.current.trackId || !Number.isFinite(fraction)) return;
-      apply(await audio.seek(clampPosition(state.current.durationMs * fraction, state.current.durationMs)));
+      apply(await audio.seek(clampPosition(state.current.durationMs * fraction, state.current.durationMs)), true);
     }),
     seekRelative: (delta: number) => run(async () => {
       if (!state.current.trackId) return;
-      apply(await audio.seek(clampPosition(state.current.positionMs + delta, state.current.durationMs)));
+      apply(await audio.seek(clampPosition(state.current.positionMs + delta, state.current.durationMs)), true);
     }),
     adjustVolume: (delta: number) => run(async () => {
       const value = Math.round(Math.max(0, Math.min(1, currentVolume.current + delta)) * 10) / 10;

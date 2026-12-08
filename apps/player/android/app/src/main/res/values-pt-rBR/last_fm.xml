@@ -1,0 +1,9 @@
+<resources>
+    <string name="last_fm_setup">Configurar Last.fm</string>
+    <string name="last_fm_setup_detail">Insira a chave e o segredo do seu próprio aplicativo de API do Last.fm. Eles ficam neste dispositivo e só são usados na conexão com o Last.fm. Não insira sua senha do Last.fm.</string>
+    <string name="last_fm_api_key">Chave da API</string>
+    <string name="last_fm_api_secret">Segredo compartilhado</string>
+    <string name="last_fm_open_browser">Abrir Last.fm</string>
+    <string name="last_fm_invalid_key">Insira o valor hexadecimal de 32 caracteres.</string>
+    <string name="scrobbling_preview_name">MusicBee Player · Prévia Last.fm</string>
+</resources>

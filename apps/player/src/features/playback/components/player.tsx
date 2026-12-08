@@ -5,6 +5,7 @@ import { languages } from '../../../i18n';
 import { groupTracks, matchingTracks, namedPlaylists, tabs } from '../entities/library';
 import type { Group, Tab } from '../entities/library';
 import type { LocalTrack } from '../entities/playback';
+import { LastFmSettings } from '../../last_fm/components/last-fm-settings';
 import { usePlaybackView } from '../store';
 import { Cover, MusicButton, MusicPill, useMusicColors } from './music-ui';
 import { MiniPlayer, NowPlaying } from './now-playing';
@@ -65,6 +66,7 @@ export function Player({ onToSync }: { onToSync: () => void }) {
       {p.foldersAvailable && <MusicPill label={t('addFolder')} onPress={p.addFolder} disabled={p.busy} />}
       {p.deviceLibraryAvailable && <MusicPill label={t('importDeviceMusic')} onPress={p.importDeviceLibrary} disabled={p.busy} />}
       <MusicPill label={t('deckTitle')} onPress={onToSync} />
+      <LastFmSettings colors={c} />
       <Text style={[styles.detailTitle, { color: c.text }]}>{t('language')}</Text>
       {languages.map(([language, label]) => <MusicPill key={language} label={label} primary={locale === language} onPress={() => { void i18n.changeLanguage(language); }} />)}
     </ScrollView>
