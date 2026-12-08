@@ -30,6 +30,17 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --config.node-linker=hoisted
       - run: bash apps/player/scripts/link-native-dependencies.sh
+      - name: Test the Apple folder traversal against local fixtures
+        run: |
+          xcrun clang++ -std=c++17 -fobjc-arc -framework Foundation -framework UniformTypeIdentifiers \
+            apps/player/tests/LocalAudioFolderTests.mm -o "$RUNNER_TEMP/mb-folder-tests"
+          "$RUNNER_TEMP/mb-folder-tests"
+      - name: Test Apple media tags and artwork with synthetic fixtures
+        run: |
+          xcrun clang++ -std=c++17 -fobjc-arc -fmodules -framework Foundation -framework AVFoundation \
+            -framework ImageIO -framework CoreGraphics -framework UniformTypeIdentifiers \
+            apps/player/tests/LocalAudioMetadataTests.mm -o "$RUNNER_TEMP/mb-metadata-tests"
+          "$RUNNER_TEMP/mb-metadata-tests"
       - name: Build the macOS application bundle
         run: |
           set -euo pipefail
@@ -84,7 +95,7 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.1.12297006'
       - name: Compile the debug-key-signed, bundled preview
         working-directory: apps/player/android
-        run: ./gradlew :app:assemblePreview --no-daemon
+        run: ./gradlew :app:testDebugUnitTest :app:assemblePreview --no-daemon
       - name: Verify and name the preview APK
         run: |
           set -euo pipefail
