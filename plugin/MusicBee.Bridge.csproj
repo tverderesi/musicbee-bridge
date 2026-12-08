@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>MB_Bridge</AssemblyName>
+    <RootNamespace>MusicBeeBridge</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Deterministic>true</Deterministic>
+    <Platforms>AnyCPU</Platforms>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="tests/**/*.cs" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+  <Target Name="CheckOfficialSdk" BeforeTargets="BeforeBuild" Condition="!Exists('MusicBeeInterface.cs')">
+    <Error Text="MusicBeeInterface.cs is missing. Run plugin/Get-MusicBeeSdk.ps1, then build again." />
+  </Target>
+</Project>
