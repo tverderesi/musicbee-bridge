@@ -26,6 +26,7 @@ internal data class PlaybackDisplay(
   val status: String = "empty",
   val position: Int = 0,
   val duration: Int = 0,
+  val rate: Float = 1f,
 )
 
 /** Main-thread transport controls and media foreground lifetime. MediaPlayer owns actual state. */
@@ -176,7 +177,7 @@ internal class AndroidPlaybackSession(
       PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
         (if (next.duration > 0) PlaybackState.ACTION_SEEK_TO else 0)
     media.setPlaybackState(PlaybackState.Builder().setActions(actions)
-      .setState(state, next.position.toLong(), if (playing) 1f else 0f).build())
+      .setState(state, next.position.toLong(), if (playing) next.rate else 0f).build())
     if (service != null) manager.notify(LocalPlaybackService.NOTIFICATION_ID, notification())
     if (playing) {
       handler.removeCallbacks(demote)

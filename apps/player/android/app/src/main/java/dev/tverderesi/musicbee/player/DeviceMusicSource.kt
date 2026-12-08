@@ -1,7 +1,6 @@
 package dev.tverderesi.musicbee.player
 
 import android.content.Context
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import com.facebook.react.bridge.Arguments
@@ -74,32 +73,19 @@ internal class DeviceMusicSource(private val context: Context, private val handl
 
   // Only called with a URI already registered and currently loaded by the player.
   // Unlike MediaStore's title, this is not synthesized from a file name.
-  fun readEmbeddedTags(uri: Uri, promise: Promise, stillCurrent: () -> Boolean) {
+  fun readEmbeddedTags(uri: Uri, promise: Promise, requireScrobbleTags: Boolean, stillCurrent: () -> Boolean) {
+    readTrackDetail(promise, stillCurrent) { LocalTrackMetadata.read(context, uri, requireScrobbleTags) }
+  }
+
+  fun readLyrics(tree: Uri, uri: Uri, folder: String, promise: Promise, stillCurrent: () -> Boolean) {
+    readTrackDetail(promise, stillCurrent) { LocalLyricsSidecar(context.contentResolver).read(tree, uri, folder) }
+  }
+
+  private fun readTrackDetail(promise: Promise, stillCurrent: () -> Boolean, read: () -> Any?) {
     if (closed) { promise.resolve(null); return }
     worker.execute {
-      val tags = try {
-        val retriever = MediaMetadataRetriever()
-        try {
-          fun read(key: Int) = retriever.extractMetadata(key)?.trim()
-            ?.takeIf { it.isNotBlank() && it != "<unknown>" }?.take(512)
-          retriever.setDataSource(context, uri)
-          val title = read(MediaMetadataRetriever.METADATA_KEY_TITLE)
-          val artist = read(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-          val album = read(MediaMetadataRetriever.METADATA_KEY_ALBUM)
-          if (title == null || artist == null) null else Arguments.createMap().apply {
-            putString("title", title)
-            putString("artist", artist)
-            album?.let { putString("album", it) }
-          }
-        } finally {
-          retriever.release()
-        }
-      } catch (_: Exception) {
-        null
-      }
-      handler.post {
-        promise.resolve(if (!closed && stillCurrent()) tags else null)
-      }
+      val detail = try { read() } catch (_: Exception) { null }
+      handler.post { promise.resolve(if (!closed && stillCurrent()) detail else null) }
     }
   }
 

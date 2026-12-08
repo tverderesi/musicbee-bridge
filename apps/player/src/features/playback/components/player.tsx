@@ -1,24 +1,27 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { BackHandler, FlatList, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { languages } from '../../../i18n';
 import { groupTracks, matchingTracks, namedPlaylists, tabs } from '../entities/library';
 import type { Group, Tab } from '../entities/library';
 import type { LocalTrack } from '../entities/playback';
-import { LastFmSettings } from '../../last_fm/components/last-fm-settings';
 import { usePlaybackView } from '../store';
 import { Cover, MusicButton, MusicPill, useMusicColors } from './music-ui';
 import { MiniPlayer, NowPlaying } from './now-playing';
+import { Lyrics } from './lyrics';
+import { PlayerSettings } from './player-settings';
 
-type Screen = 'library' | 'now' | 'queue' | 'settings';
-const symbols = { albums: 'albums', artists: 'artists', composers: 'composers', folders: 'folder', genres: 'genres', playlists: 'playlists', tracks: 'tracks' } as const;
+type MainTab = 'library' | 'settings';
+type Screen = MainTab | 'now' | 'queue' | 'lyrics';
+const symbols = { albums: 'albums', artists: 'artists', composers: 'composers', folders: 'folder', favorites: 'heart', genres: 'genres', playlists: 'playlists', tracks: 'tracks' } as const;
 
-export function Player({ onToSync }: { onToSync: () => void }) {
+export function Player({ onToSync, settingsContent }: { onToSync: () => void; settingsContent?: ReactNode }) {
   const { t, i18n } = useTranslation();
   const c = useMusicColors();
   const p = usePlaybackView();
   const { width } = useWindowDimensions();
   const [screen, setScreen] = useState<Screen>('library');
+  const mainTab = useRef<MainTab>('library');
   const [tab, setTab] = useState<Tab>('tracks');
   const [groupId, setGroupId] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
@@ -28,25 +31,33 @@ export function Player({ onToSync }: { onToSync: () => void }) {
   const deferredQuery = useDeferredValue(query);
   const locale = i18n.resolvedLanguage ?? 'en';
   const tracks = useMemo(() => matchingTracks(p.library, deferredQuery, locale), [p.library, deferredQuery, locale]);
-  const groups = useMemo(() => tab === 'tracks' ? [] : tab === 'playlists'
+  const groups = useMemo(() => (tab === 'tracks' || tab === 'favorites') ? [] : tab === 'playlists'
     ? namedPlaylists(tracks, { favorites: p.preferences.favorites, playlists: p.preferences.playlists })
     : groupTracks(tracks, tab, locale), [tab, tracks, locale, p.preferences.favorites, p.preferences.playlists]);
+  const favoriteTracks = useMemo(() => {
+    const favorites = new Set(p.preferences.favorites);
+    return tracks.filter(track => favorites.has(track.id));
+  }, [tracks, p.preferences.favorites]);
   const group = groups.find(value => value.id === groupId);
   const displayName = (item: Group) => item.id === 'favorites' ? t('favorites') : item.label ?? t('unknownGroup');
   const inQueue = screen === 'queue';
-  const displayedTracks = inQueue ? p.queue : group ? group.tracks : tracks;
+  const displayedTracks = inQueue ? p.queue : group ? group.tracks : tab === 'favorites' ? favoriteTracks : tracks;
   const problem = p.error ?? p.notice ?? (p.preferences.error ? 'playlistSaveError' : null);
   const status = problem ? <Text accessibilityRole="alert" style={[styles.status, { color: p.error || p.preferences.error ? c.error : c.muted }]}>{t(problem)}</Text> : null;
 
   function chooseTab(next: Tab) { setTab(next); setGroupId(null); setManaging(null); setNewName(''); }
   function openNow() { setManaging(null); setScreen('now'); }
-  function library() { setManaging(null); setScreen('library'); }
+  function selectMain(next: MainTab) { setManaging(null); mainTab.current = next; setScreen(next); }
+  function library() { selectMain('library'); }
+  function returnToTab() { selectMain(mainTab.current); }
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (managing) { setManaging(null); return true; }
-      if (screen !== 'library') { setScreen(screen === 'queue' ? 'now' : 'library'); return true; }
+      if (screen === 'lyrics' || screen === 'queue') { setScreen('now'); return true; }
+      if (screen === 'now') { setScreen(mainTab.current); return true; }
+      if (screen === 'settings') { mainTab.current = 'library'; setScreen('library'); return true; }
       if (groupId !== null) { setGroupId(null); return true; }
       if (searching) { setSearching(false); setQuery(''); return true; }
       return false;
@@ -54,26 +65,34 @@ export function Player({ onToSync }: { onToSync: () => void }) {
     return () => subscription.remove();
   }, [groupId, managing, screen, searching]);
 
-  if (screen === 'now') return <View style={styles.root}>{status}<NowPlaying onBack={library} onQueue={() => setScreen('queue')} /></View>;
+  if (screen === 'now') return <View style={styles.root}>{status}<NowPlaying onBack={returnToTab} onQueue={() => setScreen('queue')}
+    onLyrics={() => setScreen('lyrics')} returnLabel={t(mainTab.current === 'library' ? 'backToLibrary' : 'settings')} /></View>;
+  if (screen === 'lyrics') return <View style={styles.root}>{status}<Lyrics onBack={openNow} /></View>;
 
-  if (screen === 'settings') return <View style={styles.root}>
-    <View style={styles.topLine}><MusicButton icon="back" label={t('backToLibrary')} onPress={library} />
-      <Text accessibilityRole="header" style={[styles.detailTitle, { color: c.text }]}>{t('librarySettings')}</Text></View>
-    {status}
-    <ScrollView contentContainerStyle={styles.settings}>
-      <Text style={[styles.subtitle, { color: c.muted }]}>{t('localOnly')}</Text>
-      <MusicPill primary label={t('addFiles')} onPress={p.addFiles} disabled={p.busy || p.error === 'errorNative'} />
-      {p.foldersAvailable && <MusicPill label={t('addFolder')} onPress={p.addFolder} disabled={p.busy} />}
-      {p.deviceLibraryAvailable && <MusicPill label={t('importDeviceMusic')} onPress={p.importDeviceLibrary} disabled={p.busy} />}
-      <MusicPill label={t('deckTitle')} onPress={onToSync} />
-      <LastFmSettings colors={c} />
-      <Text style={[styles.detailTitle, { color: c.text }]}>{t('language')}</Text>
-      {languages.map(([language, label]) => <MusicPill key={language} label={label} primary={locale === language} onPress={() => { void i18n.changeLanguage(language); }} />)}
-    </ScrollView>
-    <MiniPlayer onExpand={openNow} />
+  const navigation = <View style={[styles.navigation, { borderTopColor: c.line, backgroundColor: c.bg }]} accessibilityRole="tablist">
+    {(['library', 'settings'] as const).map(value => {
+      const selected = value === screen;
+      return <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected }}
+        onPress={() => selectMain(value)} style={styles.navTab}>
+        <Text style={{ fontSize: 20, color: selected ? c.accent : c.muted }} accessibilityElementsHidden importantForAccessibility="no">{value === 'library' ? '♫' : '⚙'}</Text>
+        <Text style={[styles.navLabel, { color: selected ? c.accent : c.muted }]}>{t(value === 'library' ? 'music' : 'settings')}</Text>
+      </Pressable>;
+    })}
   </View>;
 
-  const showTracks = inQueue || tab === 'tracks' || !!group;
+  if (screen === 'settings') return <View style={styles.root}>
+    <View style={styles.topLine}>
+      <Text accessibilityRole="header" style={[styles.detailTitle, { color: c.text, marginHorizontal: 8 }]}>{t('settings')}</Text></View>
+    {status}
+    <ScrollView contentContainerStyle={styles.settings}>
+      <PlayerSettings onToSync={onToSync} />
+      {settingsContent}
+    </ScrollView>
+    <MiniPlayer onExpand={openNow} />
+    {navigation}
+  </View>;
+
+  const showTracks = inQueue || tab === 'tracks' || tab === 'favorites' || !!group;
   const columns = tab === 'albums' ? (width > 600 ? 4 : 2) : 1;
   return <View style={styles.root}>
     <View style={styles.topLine}>
@@ -81,8 +100,7 @@ export function Player({ onToSync }: { onToSync: () => void }) {
       {inQueue || group ? <Text accessibilityRole="header" numberOfLines={1} style={[styles.detailTitle, styles.flex, { color: c.text }]}>{inQueue ? t('queue') : displayName(group!)}</Text>
         : <View style={styles.flex} />}
       <MusicButton icon="search" label={t('searchLibrary')} selected={searching} onPress={() => { if (inQueue) library(); setSearching(!searching); setQuery(''); }} />
-      <MusicButton icon="add" label={t('importMusic')} onPress={() => { setManaging(null); setScreen('settings'); }} />
-      <MusicButton icon="menu" label={t('librarySettings')} onPress={() => { setManaging(null); setScreen('settings'); }} />
+      <MusicButton icon="add" label={t('importMusic')} onPress={() => selectMain('settings')} />
     </View>
     {!inQueue && !group && !searching && <View style={styles.masthead}>
       <Text style={[styles.eyebrow, { color: c.accent }]}>{t('localLibrary')}</Text>
@@ -121,7 +139,7 @@ export function Player({ onToSync }: { onToSync: () => void }) {
       </View> : null}
       ListEmptyComponent={<View style={styles.empty}><Cover seed="empty" size={76} /><Text style={[styles.detailTitle, { color: c.text }]}>{t(p.library.length ? 'noMatches' : 'noTracks')}</Text>
         <Text style={[styles.subtitle, { color: c.muted, textAlign: 'center' }]}>{t(p.library.length ? 'emptySelection' : 'emptyQueue')}</Text>
-        {!p.library.length && <MusicPill primary label={t('importMusic')} onPress={() => setScreen('settings')} />}</View>}
+        {!p.library.length && <MusicPill primary label={t('importMusic')} onPress={() => selectMain('settings')} />}</View>}
       renderItem={({ item }) => {
         const selected = item.id === p.snapshot.trackId;
         return <View style={[styles.trackRow, selected && { backgroundColor: c.panel }]}>
@@ -153,6 +171,7 @@ export function Player({ onToSync }: { onToSync: () => void }) {
         <Text style={[styles.chevron, { color: c.muted }]}>›</Text>
       </Pressable>} />}
     <MiniPlayer onExpand={openNow} />
+    {!inQueue && navigation}
   </View>;
 }
 
@@ -178,6 +197,9 @@ const styles = StyleSheet.create({
   status: { paddingHorizontal: 18, paddingVertical: 7 },
   search: { marginHorizontal: 16, marginVertical: 8, paddingHorizontal: 16, minHeight: 45, borderRadius: 22 },
   manage: { margin: 10, borderRadius: 14, padding: 6 },
+  navigation: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
+  navTab: { flex: 1, minHeight: 58, paddingVertical: 6, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  navLabel: { fontSize: 13, fontWeight: '700' },
   settings: { padding: 20, gap: 12 },
   chevron: { fontSize: 25 },
   albumTile: { padding: 8, minWidth: 0 },

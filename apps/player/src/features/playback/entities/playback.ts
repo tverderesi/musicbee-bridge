@@ -1,14 +1,38 @@
 import { z } from 'zod';
 
+const metadataText = z.string().trim().min(1).max(500).optional().catch(undefined);
+const ordinal = z.number().int().positive().max(9999).optional().catch(undefined);
+export const trackMetadataSchema = z.object({
+  title: metadataText, album: metadataText, albumArtist: metadataText, artist: metadataText,
+  genre: metadataText, composer: metadataText, track: ordinal, disc: ordinal,
+});
+export type TrackMetadata = z.infer<typeof trackMetadataSchema>;
+
 export const localTrackSchema = z.object({
   id: z.string().min(1), title: z.string().min(1),
   taggedTitle: z.string().min(1).optional(),
   album: z.string().min(1).optional(), albumArtist: z.string().min(1).optional(),
   artist: z.string().min(1).optional(), folder: z.string().min(1).optional(),
   genre: z.string().min(1).optional(), composer: z.string().min(1).optional(),
+  track: ordinal, disc: ordinal,
 });
 export const localTracksSchema = z.array(localTrackSchema);
 export type LocalTrack = z.infer<typeof localTrackSchema>;
+
+export function enrichTrack(original: LocalTrack, metadata: TrackMetadata): LocalTrack {
+  const track = { ...original };
+  for (const key of ['title', 'album', 'albumArtist', 'artist', 'genre', 'composer', 'track', 'disc'] as const) {
+    const value = metadata[key];
+    if (value === undefined) continue;
+    if (key === 'disc' || key === 'track') {
+      if (typeof value === 'number') track[key] = value;
+    } else if (typeof value === 'string') {
+      track[key] = value;
+      if (key === 'title') track.taggedTitle = value;
+    }
+  }
+  return track;
+}
 
 export const snapshotSchema = z.object({
   trackId: z.string().nullable(),

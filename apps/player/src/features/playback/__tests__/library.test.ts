@@ -41,3 +41,13 @@ test('shuffle preserves the current track and neither drops nor duplicates any i
   assert.deepEqual(shuffled.map(track => track.id).sort(), tracks.map(track => track.id).sort());
   assert.equal(tracks[0]?.id, 'x');
 });
+
+test('orders album tracks by disc and track number, with unnumbered tracks last on each disc', () => {
+  const tracks = [
+    { id: 'x', title: 'Bonus', album: 'Demo' },
+    { id: 'd2', title: 'Second disc', album: 'Demo', disc: 2, track: 1 },
+    { id: 't2', title: 'Track two', album: 'Demo', track: 2 },
+    { id: 't1', title: 'Track one', album: 'Demo', track: 1 },
+  ];
+  assert.deepEqual(groupTracks(tracks, 'albums', 'en')[0]?.tracks.map(track => track.id), ['t1', 't2', 'x', 'd2']);
+});

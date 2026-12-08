@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adjacentTrack, clampPosition, formatTime, localTracksSchema, mergeTracks, snapshotSchema } from '../entities/playback';
+import { adjacentTrack, clampPosition, enrichTrack, formatTime, localTracksSchema, mergeTracks, snapshotSchema, trackMetadataSchema } from '../entities/playback';
 
 const tracks = [{ id: 'first', title: 'First' }, { id: 'second', title: 'Second' }];
 
@@ -23,4 +23,11 @@ test('seek and time display are bounded', () => {
 test('native data is validated at the service boundary', () => {
   assert.equal(localTracksSchema.safeParse([{ id: '', title: 'Invalid' }]).success, false);
   assert.equal(snapshotSchema.safeParse({ trackId: null, durationMs: -1, positionMs: 1, status: 'finished' }).success, false);
+});
+
+test('valid embedded fields enrich the track without replacing fields with missing or invalid metadata', () => {
+  const input = { id: '1', title: 'file.flac', artist: 'Indexed Artist', album: 'Original Album', folder: 'Original Folder' };
+  const parsed = trackMetadataSchema.parse({ id: 'fake', title: ' Real title ', artist: ' ', album: 123, track: -2, disc: 2 });
+  assert.deepEqual(enrichTrack(input, parsed), { ...input, title: 'Real title', taggedTitle: 'Real title', disc: 2 });
+  assert.deepEqual(enrichTrack(input, trackMetadataSchema.parse({})), input);
 });

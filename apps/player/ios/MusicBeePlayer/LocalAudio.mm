@@ -22,6 +22,7 @@
 @property(nonatomic, copy) NSString *currentID;
 @property(nonatomic, copy) NSString *status;
 @property(nonatomic) float level;
+@property(nonatomic) float playbackRate;
 @property(nonatomic, copy) RCTPromiseResolveBlock pickResolve;
 @property(nonatomic, copy) RCTPromiseRejectBlock pickReject;
 @property(nonatomic) BOOL pickingFolder;
@@ -46,6 +47,7 @@ RCT_EXPORT_MODULE(MusicBeeLocalAudio)
     _saved = [NSMutableArray array];
     _status = @"empty";
     _level = 1.0;
+    _playbackRate = 1.0;
     [self restoreLibrary];
   }
   return self;
@@ -177,12 +179,19 @@ RCT_EXPORT_MODULE(MusicBeeLocalAudio)
         NSUInteger savedIndex = [self.saved indexOfObjectPassingTest:^BOOL(NSDictionary *stored, NSUInteger, BOOL *) {
           return [stored[@"id"] isEqualToString:trackID];
         }];
-        if (savedIndex == NSNotFound) {
+        // A track may have been imported as a single file before its folder was granted.
+        if (!self.scopes[trackID] || savedIndex == NSNotFound) {
           self.scopes[trackID] = root;
           self.relativePaths[trackID] = row[@"relative"];
-          if (rootBookmark) [self.saved addObject:@{@"id": trackID, @"title": self.titles[trackID],
-            @"bookmark": rootBookmark, @"relative": row[@"relative"], @"folder": self.folders[trackID]}];
-        } else if (!self.saved[savedIndex][@"folder"]) {
+        }
+        if (rootBookmark && (savedIndex == NSNotFound || !self.saved[savedIndex][@"relative"])) {
+          NSDictionary *folderRow = @{@"id": trackID, @"title": self.titles[trackID],
+            @"bookmark": rootBookmark, @"relative": row[@"relative"], @"folder": self.folders[trackID]};
+          if (savedIndex == NSNotFound) [self.saved addObject:folderRow];
+          else self.saved[savedIndex] = folderRow;
+          self.scopes[trackID] = root;
+          self.relativePaths[trackID] = row[@"relative"];
+        } else if (savedIndex != NSNotFound && !self.saved[savedIndex][@"folder"]) {
           NSMutableDictionary *savedRow = [self.saved[savedIndex] mutableCopy];
           savedRow[@"folder"] = self.folders[trackID];
           self.saved[savedIndex] = savedRow;
@@ -324,6 +333,8 @@ RCT_EXPORT_METHOD(load:(NSString *)trackID resolve:(RCTPromiseResolveBlock)resol
   }
   NSError *error = nil;
   AVAudioPlayer *next = [[AVAudioPlayer alloc] initWithContentsOfURL:url error:&error];
+  next.enableRate = YES;
+  next.rate = self.playbackRate;
   if (!next || ![next prepareToPlay]) {
     if (scoped) [scope stopAccessingSecurityScopedResource];
     reject(@"AUDIO_LOAD", @"This audio file could not be opened", nil);
@@ -342,42 +353,85 @@ RCT_EXPORT_METHOD(load:(NSString *)trackID resolve:(RCTPromiseResolveBlock)resol
   resolve([self state]);
 }
 
-- (void)readMetadataForTrack:(NSString *)trackID artwork:(BOOL)artwork resolve:(RCTPromiseResolveBlock)resolve {
+- (void)readMetadataForTrack:(NSString *)trackID kind:(MusicBeeMetadataKind)kind resolve:(RCTPromiseResolveBlock)resolve {
   AVAudioPlayer *player = self.player;
   if (!player || ![self.currentID isEqualToString:trackID]) { resolve(nil); return; }
 
-  // Hold a separate read scope until AVFoundation completes even if playback switches tracks.
+  // Hold a separate read scope until completion even if playback switches tracks.
   NSURL *root = self.scopes[trackID];
+  NSArray<NSString *> *relative = self.relativePaths[trackID];
   NSURL *scope = root ?: self.files[trackID];
   BOOL scoped = [scope startAccessingSecurityScopedResource];
-  NSURL *url = root ? MusicBeeURLUnderFolder(root, self.relativePaths[trackID]) : self.files[trackID];
+  NSURL *url = root ? MusicBeeURLUnderFolder(root, relative) : self.files[trackID];
   if (!url.isFileURL) {
     if (scoped) [scope stopAccessingSecurityScopedResource];
     resolve(nil);
     return;
   }
+  void (^finish)(id) = ^(id value) {
+    if (scoped) [scope stopAccessingSecurityScopedResource];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      resolve(self.player == player && [self.currentID isEqualToString:trackID] ? value : nil);
+    });
+  };
   AVURLAsset *asset = self.currentMetadataAsset;
   if (!asset) {
     asset = [AVURLAsset URLAssetWithURL:url options:nil];
     self.currentMetadataAsset = asset;
   }
-  [asset loadValuesAsynchronouslyForKeys:@[@"commonMetadata"] completionHandler:^{
-    BOOL loaded = [asset statusOfValueForKey:@"commonMetadata" error:NULL] == AVKeyValueStatusLoaded;
-    NSArray<AVMetadataItem *> *items = loaded ? asset.commonMetadata : nil;
-    id value = artwork ? (id)MusicBeeCurrentArtwork(items) : MusicBeeCurrentTags(items);
-    if (scoped) [scope stopAccessingSecurityScopedResource];
-    dispatch_async(dispatch_get_main_queue(), ^{
-      resolve(self.player == player && [self.currentID isEqualToString:trackID] ? value : nil);
+  NSArray<NSString *> *keys = kind == MusicBeeMetadataArtwork ? @[@"commonMetadata"] : @[@"commonMetadata", @"metadata"];
+  void (^readAppleTags)(void) = ^{
+    [asset loadValuesAsynchronouslyForKeys:keys completionHandler:^{
+      NSArray<AVMetadataItem *> *common = [asset statusOfValueForKey:@"commonMetadata" error:NULL] == AVKeyValueStatusLoaded
+        ? asset.commonMetadata : nil;
+      if (kind == MusicBeeMetadataArtwork) { finish(MusicBeeCurrentArtwork(common)); return; }
+      NSArray<AVMetadataItem *> *items = [asset statusOfValueForKey:@"metadata" error:NULL] == AVKeyValueStatusLoaded
+        ? asset.metadata : nil;
+      NSDictionary *tags = MusicBeeAVTags(common, items);
+      finish(kind == MusicBeeMetadataScrobble ? MusicBeeScrobbleTags(tags) : tags);
+    }];
+  };
+  if (kind != MusicBeeMetadataArtwork && [url.pathExtension.lowercaseString isEqualToString:@"flac"]) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      NSDictionary *tags = MusicBeeFlacTags(url, root, relative);
+      NSDictionary *result = kind == MusicBeeMetadataScrobble ? MusicBeeScrobbleTags(tags) : tags;
+      // Retain AVFoundation support for unusual FLAC containers and tags.
+      if (result) { finish(result); return; }
+      dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.player == player && [self.currentID isEqualToString:trackID]) readAppleTags();
+        else finish(nil);
+      });
     });
-  }];
+  } else {
+    readAppleTags();
+  }
 }
 
 RCT_EXPORT_METHOD(readCurrentTrackTags:(NSString *)trackID resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
-  [self readMetadataForTrack:trackID artwork:NO resolve:resolve];
+  [self readMetadataForTrack:trackID kind:MusicBeeMetadataScrobble resolve:resolve];
+}
+
+RCT_EXPORT_METHOD(readTrackMetadata:(NSString *)trackID resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
+  [self readMetadataForTrack:trackID kind:MusicBeeMetadataDisplay resolve:resolve];
 }
 
 RCT_EXPORT_METHOD(readTrackArtwork:(NSString *)trackID resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
-  [self readMetadataForTrack:trackID artwork:YES resolve:resolve];
+  [self readMetadataForTrack:trackID kind:MusicBeeMetadataArtwork resolve:resolve];
+}
+
+RCT_EXPORT_METHOD(readTrackLyrics:(NSString *)trackID resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
+  AVAudioPlayer *player = self.player;
+  NSURL *root = self.scopes[trackID];
+  NSArray<NSString *> *relative = self.relativePaths[trackID];
+  if (!player || ![self.currentID isEqualToString:trackID] || !root || !relative.count) { resolve(nil); return; }
+  const BOOL scoped = [root startAccessingSecurityScopedResource];
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSString *lyrics = MusicBeeReadLrc(root, relative);
+    if (scoped) [root stopAccessingSecurityScopedResource];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      resolve(self.player == player && [self.currentID isEqualToString:trackID] ? lyrics : nil);
+    });
+  });
 }
 
 RCT_EXPORT_METHOD(play:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
@@ -404,6 +458,14 @@ RCT_EXPORT_METHOD(setVolume:(double)value resolve:(RCTPromiseResolveBlock)resolv
   if (!std::isfinite(value)) { reject(@"AUDIO_VOLUME", @"Invalid audio volume", nil); return; }
   self.level = (float)fmax(0.0, fmin(1.0, value));
   self.player.volume = self.level;
+  resolve([NSNull null]);
+}
+RCT_EXPORT_METHOD(setPlaybackRate:(double)value resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
+  if (!std::isfinite(value) || value < 0.5 || value > 2.0) {
+    reject(@"AUDIO_RATE", @"Invalid playback speed", nil); return;
+  }
+  self.playbackRate = (float)value;
+  self.player.rate = self.playbackRate;
   resolve([NSNull null]);
 }
 RCT_EXPORT_METHOD(snapshot:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {

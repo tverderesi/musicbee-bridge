@@ -31,3 +31,11 @@ Verify on a device with a disposable folder containing nested audio and a
 non-audio file: cancel the picker, import, re-import, switch tabs, search,
 play, seek, open the queue, reach the final track, and reopen the app to
 check that imported files, favorites and playlists are still available.
+
+## Offline synchronized lyrics
+
+Import the folder containing the song and an adjacent UTF-8 sidecar (including UTF-8 BOM if present), for example `A Song.flac` and `A Song.lrc`. Open **Lyrics** in Now Playing. **Follow playback** shows the current line and surrounding lines. **Browse lyrics** keeps scrolling under your control; tap a timestamp to seek. Supported LRC includes repeated timestamps, centiseconds/milliseconds, blank timed lines, and signed offsets (positive values make lyrics appear earlier). Enhanced LRC word timings are treated as line-level lyrics, not karaoke. Plain text without timestamps is not displayed as synced lyrics.
+
+The native reader is optional. It can read adjacent files only with an existing explicit folder grant; importing individual tracks or using the Android device media index alone does not grant access to neighboring files. The player does not search the Internet or transmit lyric content. Text is capped at 256 KiB at the native boundary and the JS parser limits expanded cues to 5,000. Missing, unsupported or unreadable lyrics are not playback errors. Results are tied to the active track; seek commands reject a stale track ID and clamp to the duration.
+
+Embedded tag enrichment for the loaded track is optional and updates the in-memory library and active queue without changing track identity, queue order, or playlist membership. Valid index tags and the filename fallback survive invalid or missing enrichment. Album groups use disc/track tags when known; no background scan is implied by this step.

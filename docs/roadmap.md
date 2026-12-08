@@ -31,3 +31,21 @@ After rounds work, add optional audition previews and then storage swaps. A prev
 - Use ordinary CI and review; pin build inputs, verify package checksums, document the supported OS and host version, and label artifacts by the real checks passed.
 - Do not read or modify MusicBee's proprietary database directly, bundle an unlicensed SDK, expose an unauthenticated LAN listener, or add an automatic delete, mirror, or transcode step.
 - Ask before new permissions, a real library test, any writes or transfer to the user's MusicBee library or phone, a public release with unverified platform claims, or a paid integration. Everything else can advance with synthetic fixtures and available hosted checks.
+
+## Standalone player: local-library parity
+
+Use familiar local-player workflows without copying another app’s artwork or
+branding. Keep local listening available without an account or network, and
+keep optional services separate.
+
+| Slice | Work | Acceptance |
+| --- | --- | --- |
+| Tags, lyrics and Settings | Embedded tags and local synced LRC, a visible Favorites and Settings tab, sleep timer, playback speed, and language and permission controls. | A disposable folder proves tagged grouping, lyric follow/seek, correct sleep behavior and real playback rate; no lyric or file data leaves the device. |
+| Music browsing | Artwork for visible library rows and collections; A–Z jumps, sorting by name and release when tags exist, album and artist details, and compact full transport. | Scroll and jump on a large synthetic library, with no eager decoding of all covers or artwork fetched from a network. |
+| Playlists and queue | Add next / add to queue, reorder, remove and deduplicate by stable track identity when requested; manage local playlists, recently played, most played and recently added. | Play counts and recency reflect actual local events, not guessed history. Queue edits preserve the current track and persist where supported. |
+| Playback preferences | Theme and tab configuration, lock-screen and external playback policy, crossfade, skip silence, and gapless transitions where feasible. | Only show controls when supported. Verify native behavior with headphones, interruption, short tracks, repeat/shuffle, and device suspend. External controls cannot start playback when disabled. |
+
+Real album art should come from the library’s embedded artwork or a file the
+user grants, never from example screenshots. Keep all broader catalog reads
+scoped to the imported library and avoid expanding device permissions unless
+the listener explicitly chooses that import mode.

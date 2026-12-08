@@ -2,24 +2,136 @@
 #import <AVFoundation/AVFoundation.h>
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import "LocalAudioRead.h"
+#include "LocalFlacVorbis.h"
+#include <cmath>
+
+typedef NS_ENUM(NSUInteger, MusicBeeMetadataKind) {
+  MusicBeeMetadataScrobble,
+  MusicBeeMetadataDisplay,
+  MusicBeeMetadataArtwork,
+};
+
+static NSString *MusicBeeCleanTag(NSString *raw) {
+  NSString *value = [raw stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+  return value.length && value.length <= 512 &&
+    [value rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location == NSNotFound ? value : nil;
+}
 
 static NSString *MusicBeeTaggedString(NSArray<AVMetadataItem *> *items, AVMetadataKey key) {
   if (!items.count) return nil;
   auto values = [AVMetadataItem metadataItemsFromArray:items withKey:key keySpace:AVMetadataKeySpaceCommon];
   for (AVMetadataItem *item in values) {
-    NSString *value = [item.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (value.length && value.length <= 512 &&
-        [value rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location == NSNotFound) return value;
+    NSString *value = MusicBeeCleanTag(item.stringValue);
+    if (value) return value;
   }
   return nil;
 }
 
-static NSDictionary<NSString *, NSString *> *MusicBeeCurrentTags(NSArray<AVMetadataItem *> *items) {
-  NSString *title = MusicBeeTaggedString(items, AVMetadataCommonKeyTitle);
-  NSString *artist = MusicBeeTaggedString(items, AVMetadataCommonKeyArtist);
-  if (!title || !artist) return nil;
-  NSString *album = MusicBeeTaggedString(items, AVMetadataCommonKeyAlbumName);
-  return album ? @{@"title": title, @"artist": artist, @"album": album} : @{@"title": title, @"artist": artist};
+static NSString *MusicBeeNamedAVTag(NSArray<AVMetadataItem *> *items, NSArray<AVMetadataIdentifier> *ids) {
+  if (!items.count) return nil;
+  for (AVMetadataIdentifier identifier in ids) {
+    for (AVMetadataItem *item in [AVMetadataItem metadataItemsFromArray:items filteredByIdentifier:identifier]) {
+      NSString *value = MusicBeeCleanTag(item.stringValue);
+      if (value) return value;
+    }
+  }
+  return nil;
+}
+
+static NSNumber *MusicBeeTrackNumber(NSString *raw) {
+  NSString *text = MusicBeeCleanTag(raw);
+  if (!text.length || text.length > 31) return nil;
+  NSArray<NSString *> *parts = [text componentsSeparatedByString:@"/"];
+  if (parts.count > 2) return nil;
+  NSUInteger track = 0;
+  for (NSUInteger i = 0; i < parts.count; ++i) {
+    NSString *part = [parts[i] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    if (!part.length) return nil;
+    NSUInteger number = 0;
+    for (NSUInteger j = 0; j < part.length; ++j) {
+      unichar c = [part characterAtIndex:j];
+      if (c < '0' || c > '9') return nil;
+      number = number * 10 + c - '0';
+      if (number > 65535) return nil;
+    }
+    if (i == 0) track = number;
+  }
+  return track ? @(track) : nil;
+}
+
+static NSNumber *MusicBeeNamedAVNumber(NSArray<AVMetadataItem *> *items, NSArray<AVMetadataIdentifier> *ids) {
+  if (!items.count) return nil;
+  for (AVMetadataIdentifier identifier in ids) {
+    BOOL itunes = [identifier isEqualToString:AVMetadataIdentifieriTunesMetadataTrackNumber] ||
+      [identifier isEqualToString:AVMetadataIdentifieriTunesMetadataDiscNumber];
+    for (AVMetadataItem *item in [AVMetadataItem metadataItemsFromArray:items filteredByIdentifier:identifier]) {
+      NSNumber *text = MusicBeeTrackNumber(item.stringValue);
+      if (text) return text;
+      double number = item.numberValue.doubleValue;
+      if (number >= 1 && number <= 65535 && std::floor(number) == number) return @((NSUInteger)number);
+      if (!itunes) continue;
+      // Apple media containers can expose these two atom payloads as binary instead.
+      NSData *data = item.dataValue;
+      if (data.length == 6 || data.length == 8) {
+        auto bytes = static_cast<const uint8_t *>(data.bytes);
+        unsigned current = unsigned(bytes[2]) << 8 | unsigned(bytes[3]);
+        if (!bytes[0] && !bytes[1] && current) return @(current);
+      }
+    }
+  }
+  return nil;
+}
+
+static NSDictionary *MusicBeeAVTags(NSArray<AVMetadataItem *> *common, NSArray<AVMetadataItem *> *items) {
+  NSMutableDictionary *tags = [NSMutableDictionary dictionary];
+  tags[@"title"] = MusicBeeTaggedString(common, AVMetadataCommonKeyTitle) ?:
+    MusicBeeNamedAVTag(items, @[AVMetadataIdentifierID3MetadataTitleDescription, AVMetadataIdentifieriTunesMetadataSongName]);
+  tags[@"artist"] = MusicBeeTaggedString(common, AVMetadataCommonKeyArtist) ?:
+    MusicBeeNamedAVTag(items, @[AVMetadataIdentifieriTunesMetadataArtist, AVMetadataIdentifierQuickTimeMetadataArtist]);
+  tags[@"album"] = MusicBeeTaggedString(common, AVMetadataCommonKeyAlbumName) ?:
+    MusicBeeNamedAVTag(items, @[AVMetadataIdentifierID3MetadataAlbumTitle, AVMetadataIdentifieriTunesMetadataAlbum]);
+  tags[@"albumArtist"] = MusicBeeNamedAVTag(items,
+    @[AVMetadataIdentifieriTunesMetadataAlbumArtist, AVMetadataIdentifierID3MetadataBand]);
+  tags[@"genre"] = MusicBeeNamedAVTag(items,
+    @[AVMetadataIdentifieriTunesMetadataUserGenre, AVMetadataIdentifierID3MetadataContentType, AVMetadataIdentifierQuickTimeMetadataGenre]);
+  tags[@"composer"] = MusicBeeNamedAVTag(items, @[AVMetadataIdentifieriTunesMetadataComposer, AVMetadataIdentifierID3MetadataComposer]);
+  tags[@"track"] = MusicBeeNamedAVNumber(items, @[AVMetadataIdentifieriTunesMetadataTrackNumber, AVMetadataIdentifierID3MetadataTrackNumber]);
+  tags[@"disc"] = MusicBeeNamedAVNumber(items, @[AVMetadataIdentifieriTunesMetadataDiscNumber, AVMetadataIdentifierID3MetadataPartOfASet]);
+  return tags.count ? tags : nil;
+}
+
+static NSDictionary *MusicBeeFlacTags(NSURL *url, NSURL *root, NSArray<NSString *> *relative) {
+  if (!url.isFileURL || ![url.pathExtension.lowercaseString isEqualToString:@"flac"]) return nil;
+  int fd = root ? MusicBeeOpenAuthorizedFolderFile(root, relative) :
+    MusicBeeRegularFD(open(url.path.fileSystemRepresentation, MusicBeeReadFlags));
+  if (fd < 0) return nil;
+  auto comments = pocket_hifi::readFlacVorbisComments([fd](std::size_t offset, uint8_t *bytes, std::size_t length) {
+    return MusicBeeReadExactlyAt(fd, offset, bytes, length);
+  });
+  close(fd);
+  NSDictionary *keys = @{
+    @"TITLE": @"title", @"ARTIST": @"artist", @"ALBUM": @"album",
+    @"ALBUMARTIST": @"albumArtist", @"ALBUM ARTIST": @"albumArtist", @"GENRE": @"genre",
+    @"COMPOSER": @"composer", @"TRACKNUMBER": @"track", @"DISCNUMBER": @"disc",
+  };
+  NSMutableDictionary *tags = [NSMutableDictionary dictionary];
+  for (const auto &comment : comments) {
+    NSString *tag = [[NSString alloc] initWithBytes:comment.first.data() length:comment.first.size() encoding:NSUTF8StringEncoding];
+    NSString *key = tag ? keys[tag] : nil;
+    if (!key || tags[key]) continue;
+    NSString *value = [[NSString alloc] initWithBytes:comment.second.data() length:comment.second.size() encoding:NSUTF8StringEncoding];
+    if ([key isEqualToString:@"track"] || [key isEqualToString:@"disc"]) tags[key] = MusicBeeTrackNumber(value);
+    else tags[key] = MusicBeeCleanTag(value);
+  }
+  return tags.count ? tags : nil;
+}
+
+// Last.fm must never report an inferred filename or a record without its actual artist.
+static NSDictionary *MusicBeeScrobbleTags(NSDictionary *tags) {
+  if (!tags[@"title"] || !tags[@"artist"]) return nil;
+  return tags[@"album"] ? @{@"title": tags[@"title"], @"artist": tags[@"artist"], @"album": tags[@"album"]} :
+    @{@"title": tags[@"title"], @"artist": tags[@"artist"]};
 }
 
 static NSString *MusicBeeArtworkURI(NSData *bytes) {
