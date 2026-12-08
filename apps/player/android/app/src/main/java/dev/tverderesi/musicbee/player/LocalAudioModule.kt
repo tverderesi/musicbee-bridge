@@ -4,10 +4,12 @@ import android.app.Activity
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.Process
 import android.provider.OpenableColumns
 import android.provider.DocumentsContract
 import com.facebook.react.bridge.Arguments
@@ -41,6 +43,7 @@ class LocalAudioModule(private val context: ReactApplicationContext) : ReactCont
   private var currentId: String? = null
   private var status = "empty"
   private var volume = 1f
+  private var playbackRate = 1f
   private val systemPlayback by lazy {
     AndroidPlaybackSession(context, handler,
       play = { startPlayback(null) },
@@ -324,7 +327,7 @@ class LocalAudioModule(private val context: ReactApplicationContext) : ReactCont
       else try { audio?.currentPosition?.coerceAtLeast(0) ?: 0 } catch (_: IllegalStateException) { 0 }
     val id = currentId
     val track = id?.let(deviceMusic::track)
-    return PlaybackDisplay(id, track?.title ?: titles[id], track?.artist, track?.album, status, position, duration)
+    return PlaybackDisplay(id, track?.title ?: titles[id], track?.artist, track?.album, status, position, duration, playbackRate)
   }
 
   private fun publish() { systemPlayback.publish(playbackDisplay()) }
@@ -429,7 +432,9 @@ class LocalAudioModule(private val context: ReactApplicationContext) : ReactCont
         publish()
       } else {
         try {
-          audio.start()
+          // setPlaybackParams starts a prepared/paused player with a nonzero speed.
+          // Only do this after audio focus is granted and playback is requested.
+          audio.playbackParams = PlaybackParams().allowDefaults().setSpeed(playbackRate)
           status = "playing"
           publish()
           promise?.resolve(state())
@@ -489,7 +494,29 @@ class LocalAudioModule(private val context: ReactApplicationContext) : ReactCont
   fun readCurrentTrackTags(id: String, promise: Promise) { handler.post {
     val uri = currentTrackUri(id)
     if (uri == null) promise.resolve(null)
-    else deviceMusic.readEmbeddedTags(uri, promise) { currentTrackUri(id) == uri }
+    else deviceMusic.readEmbeddedTags(uri, promise, requireScrobbleTags = true) { currentTrackUri(id) == uri }
+  } }
+
+  @ReactMethod
+  fun readTrackMetadata(id: String, promise: Promise) { handler.post {
+    val uri = currentTrackUri(id)
+    if (uri == null) promise.resolve(null)
+    else deviceMusic.readEmbeddedTags(uri, promise, requireScrobbleTags = false) { currentTrackUri(id) == uri }
+  } }
+
+  private fun canReadLyricsTree(tree: Uri): Boolean =
+    context.checkUriPermission(tree, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) ==
+      android.content.pm.PackageManager.PERMISSION_GRANTED
+
+  @ReactMethod
+  fun readTrackLyrics(id: String, promise: Promise) { handler.post {
+    val uri = currentTrackUri(id)
+    val folder = folders[id]
+    val tree = trees[id]
+    if (uri == null || folder == null || tree == null || !canReadLyricsTree(tree)) promise.resolve(null)
+    else deviceMusic.readLyrics(tree, uri, folder, promise) {
+      currentTrackUri(id) == uri && trees[id] == tree && folders[id] == folder && canReadLyricsTree(tree)
+    }
   } }
 
   @ReactMethod
@@ -501,6 +528,21 @@ class LocalAudioModule(private val context: ReactApplicationContext) : ReactCont
 
   @ReactMethod
   fun snapshot(promise: Promise) { handler.post { promise.resolve(state()) } }
+
+  @ReactMethod
+  fun setPlaybackRate(rate: Double, promise: Promise) { handler.post {
+    try {
+      require(rate.isFinite() && rate in 0.5..2.0)
+      val next = rate.toFloat()
+      if (status == "playing") {
+        val audio = requireNotNull(player)
+        if (audio.isPlaying) audio.playbackParams = PlaybackParams().allowDefaults().setSpeed(next)
+      }
+      playbackRate = next
+      publish()
+      promise.resolve(null)
+    } catch (_: Exception) { promise.reject("AUDIO_RATE", "Playback speed is unavailable for this audio") }
+  } }
 
   companion object {
     private const val DEFAULT_PREFERENCES = """{"favorites":[],"playlists":[]}"""

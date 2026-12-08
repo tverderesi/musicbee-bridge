@@ -1,4 +1,4 @@
-#import "../LocalAudioFolder.h"
+#import "../LocalAudioRead.h"
 #include <cstdlib>
 
 static void expect(BOOL condition, NSString *label) {
@@ -54,6 +54,26 @@ int main() {
     NSURL *canonical = music.URLByResolvingSymlinksInPath;
     expect([[MusicBeeScanFolder(canonical, &overflow) valueForKey:@"order"] isEqualToArray:[rows valueForKey:@"order"]],
       @"Platform ancestor normalization does not affect traversal");
+    NSArray<NSString *> *track = @[@"A", @"B", @"also.WAV"];
+    NSURL *lyricsURL = [nested URLByAppendingPathComponent:@"also.lrc"];
+    NSString *lyrics = @"[00:01.00]Música";
+    expect([lyrics writeToURL:lyricsURL atomically:YES encoding:NSUTF8StringEncoding error:NULL], @"Write UTF-8 LRC");
+    expect([MusicBeeReadLrc(music, track) isEqualToString:lyrics], @"Read the exact adjacent sidecar");
+    expect(MusicBeeReadLrc(music, @[@"song.wav"]) == nil, @"Ignore a sidecar with a different basename");
+    expect(MusicBeeReadLrc(nil, track) == nil, @"File-only import never opens siblings");
+    expect(MusicBeeReadLrc(music, @[@"..", @"Outside", @"excluded.wav"]) == nil, @"Reject escaping LRC path");
+    NSURL *externalLyrics = [outside URLByAppendingPathComponent:@"excluded.lrc"];
+    expect([lyrics writeToURL:externalLyrics atomically:YES encoding:NSUTF8StringEncoding error:NULL], @"Write external fixture");
+    expect(MusicBeeReadLrc(music, @[@"escape", @"excluded.wav"]) == nil, @"Reject symlink parent");
+    expect([files removeItemAtURL:lyricsURL error:NULL], @"Replace synthetic LRC");
+    expect([files createSymbolicLinkAtURL:lyricsURL withDestinationURL:externalLyrics error:NULL], @"Create symlink sidecar");
+    expect(MusicBeeReadLrc(music, track) == nil, @"Reject symlink LRC even inside an approved folder");
+    expect([files removeItemAtURL:lyricsURL error:NULL], @"Remove synthetic LRC link");
+    expect([[NSMutableData dataWithLength:MusicBeeLyricsLimit + 1] writeToURL:lyricsURL atomically:YES], @"Write oversized LRC fixture");
+    expect(MusicBeeReadLrc(music, track) == nil, @"Reject oversized LRC");
+    const uint8_t malformed[] = {0xc3, 0x28};
+    expect([[NSData dataWithBytes:malformed length:sizeof(malformed)] writeToURL:lyricsURL atomically:YES], @"Write invalid UTF-8 fixture");
+    expect(MusicBeeReadLrc(music, track) == nil, @"Reject invalid UTF-8 sidecar");
     [files removeItemAtURL:fixtures error:NULL];
   }
 }

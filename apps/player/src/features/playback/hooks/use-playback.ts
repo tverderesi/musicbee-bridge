@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { canObserveLastFm, observeLastFmPlayback } from '../../last_fm/service';
 import { audio } from '../service';
-import { clampPosition, emptySnapshot, formatTime, mergeTracks, queuedNeighbor, shuffleTracks } from '../entities/playback';
+import { clampPosition, emptySnapshot, enrichTrack, formatTime, mergeTracks, queuedNeighbor, shuffleTracks } from '../entities/playback';
 import type { LocalTrack, Repeat, Snapshot } from '../entities/playback';
+import { playbackRateSchema } from '../entities/settings';
+import type { PlaybackRate } from '../entities/settings';
+import { useSleepTimer } from './use-sleep-timer';
 
 export function usePlayback() {
   const [queue, setQueue] = useState<LocalTrack[]>([]);
@@ -20,6 +23,7 @@ export function usePlayback() {
   const state = useRef(snapshot);
   const [volume, setVolume] = useState(1);
   const currentVolume = useRef(1);
+  const [speed, setSpeedState] = useState<PlaybackRate>(1);
   const [error, setError] = useState<'errorNative' | 'errorPlayback' | 'errorImportLimit' | 'errorMediaPermission' | null>(audio.available ? null : 'errorNative');
   const [artwork, setArtwork] = useState<{ id: string; uri: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -64,15 +68,26 @@ export function usePlayback() {
     }
   }
 
+  const sleepTimer = useSleepTimer(() => {
+    if (running.current) return false;
+    if (state.current.trackId) void run(async () => {
+      const latest = await audio.snapshot();
+      // Adopt an already-ended snapshot too, so polling cannot auto-advance
+      // when the timer and the end of a track arrive together.
+      apply(latest.status === 'playing' || audio.observeExternalPlayback ? await audio.pause() : latest);
+    });
+    return true;
+  });
+
   async function loadAndPlay(track: LocalTrack) {
     apply(await audio.load(track.id));
-    apply(await audio.play());
+    if (!sleepTimer.isDue()) apply(await audio.play());
   }
 
   const currentPoll = useRef(async () => {});
   currentPoll.current = async () => {
     const previous = state.current;
-    if (running.current || !previous.trackId || (previous.status !== 'playing' && !audio.observeExternalPlayback)) return;
+    if (sleepTimer.isDue() || running.current || !previous.trackId || (previous.status !== 'playing' && !audio.observeExternalPlayback)) return;
     const before = generation.current;
     try {
       const next = await audio.snapshot();
@@ -122,6 +137,27 @@ export function usePlayback() {
     return () => { active = false; };
   }, [loadedTrackId]);
 
+  useEffect(() => {
+    if (!loadedTrackId) return;
+    let active = true;
+    void audio.metadata(loadedTrackId).then(metadata => {
+      if (!active || !metadata || state.current.trackId !== loadedTrackId) return;
+      const existing = library.current.find(track => track.id === loadedTrackId);
+      if (!existing) return;
+      const enriched = enrichTrack(existing, metadata);
+      if (Object.keys(enriched).every(key => enriched[key as keyof LocalTrack] === existing[key as keyof LocalTrack])) return;
+      const update = (track: LocalTrack) => track.id === loadedTrackId ? enriched : track;
+      library.current = library.current.map(update);
+      setQueue(library.current);
+      if (sequence.current) {
+        sequence.current = sequence.current.map(update);
+        setOrder(sequence.current);
+      }
+      if (unshuffled.current) unshuffled.current = unshuffled.current.map(update);
+    }).catch(() => { /* Embedded metadata is optional. Keep the indexed or filename fallback. */ });
+    return () => { active = false; };
+  }, [loadedTrackId]);
+
   function importTracks(pick: () => Promise<LocalTrack[] | null>, reportEmpty = false, replace = false) {
     return run(async () => {
       const tracks = await pick();
@@ -148,6 +184,16 @@ export function usePlayback() {
   return {
     library: queue, queue: playingQueue, snapshot, busy, error, notice, volume, shuffled, repeat,
     foldersAvailable: audio.foldersAvailable,
+    sleepTimer,
+    speed,
+    speedAvailable: audio.speedAvailable,
+    setSpeed: (value: PlaybackRate) => run(async () => {
+      if (!audio.speedAvailable) return;
+      const next = playbackRateSchema.parse(value);
+      await audio.setPlaybackRate(next);
+      if (mounted.current) setSpeedState(next);
+    }),
+    openDeviceSettings: () => run(audio.openDeviceSettings),
     deviceLibraryAvailable: audio.deviceLibraryAvailable,
     artwork: artwork?.id === loadedTrackId ? artwork?.uri : undefined,
     currentTrack: snapshot.trackId ? trackById.get(snapshot.trackId) : undefined,
@@ -188,7 +234,7 @@ export function usePlayback() {
       if (state.current.status === 'playing') { apply(await audio.pause()); return; }
       if (state.current.trackId) {
         if (state.current.status === 'ended') apply(await audio.seek(0), true);
-        apply(await audio.play());
+        if (!sleepTimer.isDue()) apply(await audio.play());
       } else {
         const track = (sequence.current ?? library.current)[0];
         if (track) await loadAndPlay(track);
@@ -201,6 +247,10 @@ export function usePlayback() {
     seekFraction: (fraction: number) => run(async () => {
       if (!state.current.trackId || !Number.isFinite(fraction)) return;
       apply(await audio.seek(clampPosition(state.current.durationMs * fraction, state.current.durationMs)), true);
+    }),
+    seekAt: (trackId: string, positionMs: number) => run(async () => {
+      if (trackId !== state.current.trackId || !Number.isFinite(positionMs)) return;
+      apply(await audio.seek(clampPosition(positionMs, state.current.durationMs)), true);
     }),
     seekRelative: (delta: number) => run(async () => {
       if (!state.current.trackId) return;

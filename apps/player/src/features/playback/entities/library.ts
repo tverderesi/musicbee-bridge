@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { LocalTrack } from './playback';
 
-export const tabs = ['tracks', 'albums', 'artists', 'folders', 'playlists', 'genres', 'composers'] as const;
+export const tabs = ['tracks', 'albums', 'artists', 'folders', 'playlists', 'favorites', 'genres', 'composers'] as const;
 export type Tab = typeof tabs[number];
 export type GroupTab = 'albums' | 'artists' | 'folders' | 'genres' | 'composers';
 export type Group = { id: string; label: string | null; subtitle?: string; tracks: LocalTrack[] };
@@ -20,6 +20,12 @@ export function groupTracks(tracks: LocalTrack[], tab: GroupTab, locale: string)
     const group = groups.get(id);
     if (group) group.tracks.push(track);
     else groups.set(id, { id, label, subtitle, tracks: [track] });
+  }
+  if (tab === 'albums') {
+    for (const group of groups.values()) {
+      group.tracks.sort((a, b) => (a.disc ?? 1) - (b.disc ?? 1)
+        || (a.track ?? 10_000) - (b.track ?? 10_000));
+    }
   }
   const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true });
   return Array.from(groups.values()).sort((a, b) => {

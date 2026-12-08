@@ -41,6 +41,8 @@ jobs:
             -framework ImageIO -framework CoreGraphics -framework UniformTypeIdentifiers \
             apps/player/tests/LocalAudioMetadataTests.mm -o "$RUNNER_TEMP/mb-metadata-tests"
           "$RUNNER_TEMP/mb-metadata-tests"
+          xcrun clang++ -std=c++17 -Wall -Wextra apps/player/tests/LocalFlacVorbisTests.cpp -o "$RUNNER_TEMP/mb-flac-tests"
+          "$RUNNER_TEMP/mb-flac-tests"
       - name: Build the macOS application bundle
         run: |
           set -euo pipefail

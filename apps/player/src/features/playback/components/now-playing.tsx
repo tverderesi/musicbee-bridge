@@ -22,7 +22,7 @@ export function MiniPlayer({ onExpand }: { onExpand: () => void }) {
   </View>;
 }
 
-export function NowPlaying({ onBack, onQueue }: { onBack: () => void; onQueue: () => void }) {
+export function NowPlaying({ onBack, onQueue, onLyrics, returnLabel }: { onBack: () => void; onQueue: () => void; onLyrics: () => void; returnLabel: string }) {
   const c = useMusicColors();
   const { t } = useTranslation();
   const p = usePlaybackView();
@@ -34,7 +34,7 @@ export function NowPlaying({ onBack, onQueue }: { onBack: () => void; onQueue: (
   const seekDisabled = p.busy || p.snapshot.durationMs <= 0;
   return <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.now}>
     <View style={styles.nowHeader}>
-      <MusicButton icon="collapse" label={t('backToLibrary')} onPress={onBack} />
+      <MusicButton icon="collapse" label={returnLabel} onPress={onBack} />
       <Text style={[styles.eyebrow, { color: c.muted }]} accessibilityRole="header">{t('nowPlaying')}</Text>
       <MusicButton icon="queue" label={t('queue')} onPress={onQueue} />
     </View>
@@ -73,6 +73,9 @@ export function NowPlaying({ onBack, onQueue }: { onBack: () => void; onQueue: (
       <Text style={{ color: c.muted }}>{t('volume', { percent: Math.round(p.volume * 100) })}</Text>
       <MusicPill label={t('volumeUp')} disabled={p.busy || p.volume >= 1} onPress={() => { void p.adjustVolume(0.1); }} />
     </View>
+    <View style={styles.lyricsControl}>
+      <MusicPill label={t('lyrics')} onPress={onLyrics} disabled={!track} />
+    </View>
   </ScrollView>;
 }
 
@@ -94,5 +97,6 @@ const styles = StyleSheet.create({
   fill: { height: '100%' },
   thumb: { width: 12, height: 12, top: 16, borderRadius: 6, position: 'absolute' },
   times: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  lyricsControl: { marginTop: 16, alignSelf: 'center' },
   transport: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: 16 },
 });

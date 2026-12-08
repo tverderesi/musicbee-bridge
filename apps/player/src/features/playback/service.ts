@@ -1,13 +1,17 @@
-import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
+import { Linking, NativeModules, PermissionsAndroid, Platform } from 'react-native';
 import { z } from 'zod';
-import { localTracksSchema, snapshotSchema } from './entities/playback';
+import { localTracksSchema, snapshotSchema, trackMetadataSchema } from './entities/playback';
 
+import { maxLyricsLength, parseLyrics } from './entities/lyrics';
 import { preferencesSchema } from './entities/library';
 import type { Preferences } from './entities/library';
+import type { PlaybackRate } from './entities/settings';
 
 type NativeLocalAudio = {
   readCurrentTrackTags?: (id: string) => Promise<unknown>;
   readTrackArtwork?: (id: string) => Promise<unknown>;
+  readTrackLyrics?: (id: string) => Promise<unknown>;
+  readTrackMetadata?: (id: string) => Promise<unknown>;
   pickFolder?: () => Promise<unknown>;
   importDeviceLibrary?: () => Promise<unknown>;
   loadLibraryPreferences?: () => Promise<string>;
@@ -18,6 +22,7 @@ type NativeLocalAudio = {
   play: () => Promise<unknown>;
   pause: () => Promise<unknown>;
   seek: (ms: number) => Promise<unknown>;
+  setPlaybackRate?: (rate: number) => Promise<void>;
   setVolume: (value: number) => Promise<unknown>;
   snapshot: () => Promise<unknown>;
 };
@@ -42,6 +47,14 @@ export const audio = {
     const value = await native?.readTrackArtwork?.(id);
     return typeof value === 'string' && value.length < 350000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : null;
   },
+  lyrics: async (id: string) => {
+    const text = await native?.readTrackLyrics?.(id);
+    return typeof text === 'string' && text.length <= maxLyricsLength ? parseLyrics(text) : [];
+  },
+  metadata: async (id: string) => {
+    const result = trackMetadataSchema.safeParse(await native?.readTrackMetadata?.(id));
+    return result.success ? result.data : null;
+  },
   foldersAvailable: typeof native?.pickFolder === 'function',
   deviceLibraryAvailable: typeof native?.importDeviceLibrary === 'function',
   preferencesAvailable: typeof native?.loadLibraryPreferences === 'function' && typeof native?.saveLibraryPreferences === 'function',
@@ -65,6 +78,9 @@ export const audio = {
   play: async () => snapshotSchema.parse(await requireNative().play()),
   pause: async () => snapshotSchema.parse(await requireNative().pause()),
   seek: async (ms: number) => snapshotSchema.parse(await requireNative().seek(ms)),
+  speedAvailable: typeof native?.setPlaybackRate === 'function',
+  setPlaybackRate: async (rate: PlaybackRate) => { await requireNative().setPlaybackRate?.(rate); },
+  openDeviceSettings: async () => { await Linking.openSettings(); },
   setVolume: async (volume: number) => { await requireNative().setVolume(volume); },
   snapshot: async () => snapshotSchema.parse(await requireNative().snapshot()),
 };

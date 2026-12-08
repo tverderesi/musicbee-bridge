@@ -1,13 +1,15 @@
 import { createContext, useContext } from 'react';
 import type { PropsWithChildren } from 'react';
 import { usePlayback } from './hooks/use-playback';
+import { useLyrics } from './hooks/use-lyrics';
 import { useLibraryPreferences } from './hooks/use-library-preferences';
 
-const Context = createContext<(ReturnType<typeof usePlayback> & { preferences: ReturnType<typeof useLibraryPreferences> }) | null>(null);
+const Context = createContext<(ReturnType<typeof usePlayback> & { preferences: ReturnType<typeof useLibraryPreferences>; lyrics: ReturnType<typeof useLyrics> }) | null>(null);
 export function PlaybackProvider({ children }: PropsWithChildren) {
   const playback = usePlayback();
   const preferences = useLibraryPreferences();
-  return <Context.Provider value={{ ...playback, preferences }}>{children}</Context.Provider>;
+  const lyrics = useLyrics(playback.snapshot.trackId, playback.snapshot.positionMs);
+  return <Context.Provider value={{ ...playback, preferences, lyrics }}>{children}</Context.Provider>;
 }
 export function usePlaybackView() {
   const playback = useContext(Context);
