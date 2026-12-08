@@ -102,10 +102,10 @@ namespace MusicBeeBridge
             {
                 switch (path)
                 {
-                    case "/v1/metadata/preview": return service.PreviewMetadata(Read<MetadataRequest>(req));
-                    case "/v1/metadata/commit": return service.Commit(Read<CommitRequest>(req), false);
-                    case "/v1/playlists/preview": return service.PreviewPlaylist(Read<PlaylistRequest>(req));
-                    case "/v1/playlists/commit": return service.Commit(Read<CommitRequest>(req), true);
+                    case "/v1/metadata/preview": return service.PreviewMetadata(RequestBody.Metadata(Read(req)));
+                    case "/v1/metadata/commit": return service.Commit(RequestBody.Commit(Read(req)), false);
+                    case "/v1/playlists/preview": return service.PreviewPlaylist(RequestBody.Playlist(Read(req)));
+                    case "/v1/playlists/commit": return service.Commit(RequestBody.Commit(Read(req)), true);
                 }
                 const string prefix = "/v1/transactions/";
                 const string suffix = "/rollback";
@@ -129,7 +129,7 @@ namespace MusicBeeBridge
             return value;
         }
 
-        private T Read<T>(HttpListenerRequest req)
+        private object Read(HttpListenerRequest req)
         {
             if (req.ContentLength64 <= 0 || req.ContentLength64 > BodyLimit ||
                 !string.Equals(req.ContentType?.Split(';')[0].Trim(), "application/json", StringComparison.OrdinalIgnoreCase))
@@ -146,7 +146,7 @@ namespace MusicBeeBridge
                 }
                 try
                 {
-                    return json.Deserialize<T>(new UTF8Encoding(false, true).GetString(buffer.ToArray()));
+                    return json.DeserializeObject(new UTF8Encoding(false, true).GetString(buffer.ToArray()));
                 }
                 catch (ArgumentException) { throw BridgeError.Invalid("Invalid JSON document."); }
                 catch (InvalidOperationException) { throw BridgeError.Invalid("Invalid JSON document."); }

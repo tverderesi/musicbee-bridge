@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Web.Script.Serialization;
 using MusicBeeBridge;
 
 internal static class Program
@@ -100,6 +101,19 @@ internal static class Program
                 row => (int)row.GetType().GetProperty("trackCount").GetValue(row));
             if (counts.Count != 3 || counts["Funk"] != 1 || counts["Rock"] != 1 || counts["Soul"] != 2)
                 throw new Exception("Incorrect multi-genre counts.");
+        });
+        Run("JSON scalars cannot be coerced into metadata strings", (fake, file) => {
+            var json = new JavaScriptSerializer();
+            Reject(400, () => RequestBody.Metadata(json.DeserializeObject(
+                "{\"edits\":[{\"trackId\":\"id\",\"field\":\"genre\",\"expected\":123,\"value\":\"Jazz\"}]}")));
+            Reject(400, () => RequestBody.Playlist(json.DeserializeObject(
+                "{\"playlistId\":\"id\",\"expectedTrackIds\":[false],\"trackIds\":[]}")));
+            Reject(400, () => RequestBody.Commit(json.DeserializeObject(
+                "{\"planId\":\"id\",\"confirmed\":true}")));
+            var edits = RequestBody.Metadata(json.DeserializeObject(
+                "{\"edits\":[{\"trackId\":\"id\",\"field\":\"genre\",\"expected\":\"\",\"value\":\"Jazz\"}]}")));
+            Equal("", edits.edits[0].expected);
+            Equal("Jazz", edits.edits[0].value);
         });
         return failures == 0 ? 0 : 1;
     }
