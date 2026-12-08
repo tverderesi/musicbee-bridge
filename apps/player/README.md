@@ -36,4 +36,10 @@ Open both via **Add files** and confirm both are in the queue. Begin playback wi
 
 `empty → ready → playing ↔ paused → ended`; a pick appends to the queue without changing playback, selection reloads a track, and only the native completion event advances to the next track. Failed loads leave existing native playback unchanged. Seek clamps to the loaded duration; volume clamps to 0–100%. The hook serializes mutations and uses a generation check to prevent late poll responses from overwriting a later command. Native audio accepts only opaque picker-generated IDs, not file paths from JavaScript. Paths, logs, and playback position are not exported. Security-scoped access is paired with release when switching files or destroying the module.
 
-Android/iOS adapters, persistence, optional MusicBee integration/streaming, Last.fm, and gapless/media keys are later work. Native macOS compilation and physical audio tests are not yet confirmed.
+## Android and iOS builds
+
+Android uses the system Storage Access Framework and Android MediaPlayer. There is no shared-storage permission; each file must be user-selected. From the repository after installing workspace dependencies, run `cd apps/player/android && ./gradlew :app:assemblePreview` with JDK 17 and the toolchain in `android/build.gradle`. Its APK uses a temporary debug key only for testing, bundles its own JavaScript, and omits developer network permissions. Store release signing is not configured. Debug via `pnpm --filter @musicbee-bridge/player android` with Metro.
+
+iOS uses the system document picker and AVFoundation. Run `pod install --project-directory=apps/player/ios`, then build scheme `MusicBeePlayer` in `apps/player/ios/MusicBeePlayer.xcworkspace`. An unsigned simulator build is not installable on a physical iPhone; a signed build requires Apple provisioning.
+
+Run the same file-picker, audible-playback, queue and cancellation checks on each device. Native compilation, device playback, supported-format acceptance, background playback, audio focus, media keys and gapless transitions are not verified. Persistent libraries, optional MusicBee streaming, and optional scrobbling remain distinct milestones. Neither adapter writes audio files or exposes their paths to JavaScript.
