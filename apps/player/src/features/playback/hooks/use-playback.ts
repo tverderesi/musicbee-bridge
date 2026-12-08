@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { audio } from '../service';
-import { adjacentTrack, clampPosition, emptySnapshot, mergeTracks } from '../entities/playback';
+import { adjacentTrack, clampPosition, emptySnapshot, formatTime, mergeTracks } from '../entities/playback';
 import type { LocalTrack, Snapshot } from '../entities/playback';
 
 export function usePlayback() {
@@ -62,8 +62,19 @@ export function usePlayback() {
 
   useEffect(() => {
     mounted.current = true;
+    let restoring = true;
+    if (audio.available) {
+      void audio.library().then((saved) => {
+        if (!restoring) return;
+        currentQueue.current = mergeTracks(saved, currentQueue.current);
+        setQueue(currentQueue.current);
+      }).catch(() => {
+        if (restoring && currentQueue.current.length === 0) setError('errorPlayback');
+      });
+    }
     const interval = setInterval(() => { void currentPoll.current(); }, 350);
     return () => {
+      restoring = false;
       clearInterval(interval);
       mounted.current = false;
       generation.current += 1;
@@ -72,6 +83,12 @@ export function usePlayback() {
 
   return {
     queue, snapshot, busy, error, volume,
+    currentTitle: queue.find(track => track.id === snapshot.trackId)?.title,
+    elapsedText: formatTime(snapshot.positionMs),
+    durationText: formatTime(snapshot.durationMs),
+    progressPercent: snapshot.durationMs > 0 ? Math.min(100, snapshot.positionMs / snapshot.durationMs * 100) : 0,
+    canGoBack: adjacentTrack(queue, snapshot.trackId, -1) !== undefined,
+    canGoForward: adjacentTrack(queue, snapshot.trackId, 1) !== undefined,
     addFiles: () => run(async () => {
       const tracks = await audio.pick();
       if (!mounted.current) return;

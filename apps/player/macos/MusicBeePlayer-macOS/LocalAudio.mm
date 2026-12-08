@@ -7,6 +7,9 @@
 @interface LocalAudio : NSObject <RCTBridgeModule, AVAudioPlayerDelegate>
 @property(nonatomic, strong) NSMutableDictionary<NSString *, NSURL *> *files;
 @property(nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *idsByURL;
+@property(nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *titles;
+@property(nonatomic, strong) NSMutableArray<NSString *> *fileOrder;
+@property(nonatomic, strong) NSMutableArray<NSDictionary *> *saved;
 @property(nonatomic, strong) AVAudioPlayer *player;
 @property(nonatomic, strong) NSURL *scopedURL;
 @property(nonatomic, copy) NSString *currentID;
@@ -26,10 +29,83 @@ RCT_EXPORT_MODULE(MusicBeeLocalAudio)
   if (self) {
     _files = [NSMutableDictionary dictionary];
     _idsByURL = [NSMutableDictionary dictionary];
+    _titles = [NSMutableDictionary dictionary];
+    _fileOrder = [NSMutableArray array];
+    _saved = [NSMutableArray array];
     _status = @"empty";
     _level = 1.0;
+    [self restoreLibrary];
   }
   return self;
+}
+
+- (void)restoreLibrary {
+  NSArray *stored = [NSUserDefaults.standardUserDefaults arrayForKey:@"MusicBeeLocalLibraryV1"];
+  for (id storedRow in stored) {
+    if (self.fileOrder.count >= 2000) break;
+    if (![storedRow isKindOfClass:NSDictionary.class]) continue;
+    NSDictionary *row = storedRow;
+    NSString *trackID = row[@"id"];
+    NSString *title = row[@"title"];
+    NSData *bookmark = row[@"bookmark"];
+    if (![trackID isKindOfClass:NSString.class] || !trackID.length ||
+        ![title isKindOfClass:NSString.class] || !title.length ||
+        ![bookmark isKindOfClass:NSData.class] || !bookmark.length || self.files[trackID]) continue;
+    BOOL stale = NO;
+    NSURL *url = [NSURL URLByResolvingBookmarkData:bookmark options:NSURLBookmarkResolutionWithSecurityScope | NSURLBookmarkResolutionWithoutUI | NSURLBookmarkResolutionWithoutMounting
+      relativeToURL:nil bookmarkDataIsStale:&stale error:NULL];
+    if (!url.isFileURL || self.idsByURL[url.absoluteString]) continue;
+    self.files[trackID] = url;
+    self.idsByURL[url.absoluteString] = trackID;
+    self.titles[trackID] = title;
+    [self.fileOrder addObject:trackID];
+    // If a bookmark became stale, regenerate it while holding its read-only scope.
+    if (stale) {
+      BOOL scoped = [url startAccessingSecurityScopedResource];
+      NSData *updated = [url bookmarkDataWithOptions:NSURLBookmarkCreationWithSecurityScope | NSURLBookmarkCreationSecurityScopeAllowOnlyReadAccess
+        includingResourceValuesForKeys:nil relativeToURL:nil error:NULL];
+      if (scoped) [url stopAccessingSecurityScopedResource];
+      if (updated) row = @{@"id": trackID, @"title": title, @"bookmark": updated};
+    }
+    [self.saved addObject:row];
+  }
+  [self saveLibrary];
+}
+
+- (void)saveLibrary {
+  [NSUserDefaults.standardUserDefaults setObject:[self.saved copy] forKey:@"MusicBeeLocalLibraryV1"];
+}
+
+- (NSDictionary *)rememberURL:(NSURL *)url {
+  if (!url.isFileURL) return nil;
+  NSString *key = url.absoluteString;
+  NSString *trackID = self.idsByURL[key];
+  if (!trackID) {
+    if (self.fileOrder.count >= 2000) return nil;
+    trackID = NSUUID.UUID.UUIDString;
+    NSString *name = url.lastPathComponent.stringByDeletingPathExtension;
+    NSString *title = name.length ? name : url.lastPathComponent;
+    if (!title.length) return nil;
+    self.idsByURL[key] = trackID;
+    self.files[trackID] = url;
+    self.titles[trackID] = title;
+    [self.fileOrder addObject:trackID];
+    BOOL scoped = [url startAccessingSecurityScopedResource];
+    NSData *bookmark = [url bookmarkDataWithOptions:NSURLBookmarkCreationWithSecurityScope | NSURLBookmarkCreationSecurityScopeAllowOnlyReadAccess
+      includingResourceValuesForKeys:nil relativeToURL:nil error:NULL];
+    if (scoped) [url stopAccessingSecurityScopedResource];
+    // Playback remains eligible this session if the provider cannot create a bookmark.
+    if (bookmark) [self.saved addObject:@{@"id": trackID, @"title": title, @"bookmark": bookmark}];
+  }
+  return @{@"id": trackID, @"title": self.titles[trackID]};
+}
+
+RCT_EXPORT_METHOD(library:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
+  NSMutableArray *tracks = [NSMutableArray arrayWithCapacity:self.fileOrder.count];
+  for (NSString *trackID in self.fileOrder) {
+    [tracks addObject:@{@"id": trackID, @"title": self.titles[trackID]}];
+  }
+  resolve(tracks);
 }
 
 - (void)dealloc {
@@ -59,19 +135,11 @@ RCT_EXPORT_METHOD(pick:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectB
     NSMutableArray *tracks = [NSMutableArray array];
     if (response == NSModalResponseOK) {
       for (NSURL *url in panel.URLs) {
-        if (!url.isFileURL) continue;
-        NSString *key = url.absoluteString;
-        NSString *trackID = self.idsByURL[key];
-        if (!trackID) {
-          if (self.files.count >= 2000) continue;
-          trackID = NSUUID.UUID.UUIDString;
-          self.idsByURL[key] = trackID;
-          self.files[trackID] = url;
-        }
-        NSString *name = url.lastPathComponent.stringByDeletingPathExtension;
-        [tracks addObject:@{@"id": trackID, @"title": name.length ? name : url.lastPathComponent}];
+        NSDictionary *track = [self rememberURL:url];
+        if (track) [tracks addObject:track];
       }
     }
+    [self saveLibrary];
     resolve(tracks);
   }];
 }

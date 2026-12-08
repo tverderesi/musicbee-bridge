@@ -1,6 +1,6 @@
 # MusicBee Player
 
-Standalone React Native local player. The macOS slice uses the system file picker and AVFoundation; it does not connect to the MusicBee plugin or use the network in player code. Keep local music where it is: the player opens selected files read-only, does not modify tags, and doesn’t upload or copy media. The queue and language choice are session-only in this milestone.
+Standalone React Native local player. The macOS slice uses the system file picker and AVFoundation; it does not connect to the MusicBee plugin or use the network in player code. Keep local music where it is: the player opens selected files read-only, does not modify tags, and doesn’t upload or copy media. The queue is restored from native file grants used read-only on restart where the provider supports persistent access. Track selection, current position, and language choice remain session-only. Moved, revoked, or provider-only files may need to be added again.
 
 ## macOS build
 
@@ -42,4 +42,8 @@ Android uses the system Storage Access Framework and Android MediaPlayer. There 
 
 iOS uses the system document picker and AVFoundation. Run `pod install --project-directory=apps/player/ios`, then build scheme `MusicBeePlayer` in `apps/player/ios/MusicBeePlayer.xcworkspace`. An unsigned simulator build is not installable on a physical iPhone; a signed build requires Apple provisioning.
 
-Run the same file-picker, audible-playback, queue and cancellation checks on each device. Native compilation, device playback, supported-format acceptance, background playback, audio focus, media keys and gapless transitions are not verified. Persistent libraries, optional MusicBee streaming, and optional scrobbling remain distinct milestones. Neither adapter writes audio files or exposes their paths to JavaScript.
+Run the same file-picker, audible-playback, queue and cancellation checks on each device. Native compilation, device playback, supported-format acceptance, background playback, audio focus, media keys and gapless transitions are not verified. Folder indexing, optional MusicBee streaming, and optional scrobbling remain distinct milestones. Neither adapter writes audio files or exposes their paths to JavaScript.
+
+## Offline-library verification
+
+The native library stores names, opaque identifiers, and file-picker grants in application-private preferences. macOS retains app-scoped read-only bookmarks; iOS opens security-scoped bookmarks; Android takes only persistable read grants. It never copies audio. Android backup is disabled. Killing and restarting the app must restore eligible tracks in order without playing automatically. Test a revoked or moved throwaway file and confirm no file edits are attempted. Scope restoration on real devices is not yet verified; grants that cannot be stored are session-only.

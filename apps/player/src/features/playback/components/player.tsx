@@ -1,7 +1,6 @@
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { languages } from '../../../i18n';
-import { formatTime } from '../entities/playback';
 import { usePlaybackView } from '../store';
 
 function Control({ label, onPress, disabled, selected }: {
@@ -19,7 +18,6 @@ export function Player() {
   const { busy, queue, snapshot, volume, error } = playback;
   const hasTrack = snapshot.trackId !== null;
   const isPlaying = snapshot.status === 'playing';
-  const activeTitle = queue.find(track => track.id === snapshot.trackId)?.title;
 
   return <View style={styles.page}>
     <View style={styles.header}>
@@ -28,17 +26,17 @@ export function Player() {
       <Control label={t('addFiles')} onPress={playback.addFiles} disabled={busy || error === 'errorNative'} />
     </View>
     <View style={styles.card}>
-      <Text style={styles.heading} numberOfLines={1}>{activeTitle ?? t('chooseTrack')}</Text>
-      <Text style={styles.time}>{formatTime(snapshot.positionMs)} / {formatTime(snapshot.durationMs)}</Text>
+      <Text style={styles.heading} numberOfLines={1}>{playback.currentTitle ?? t('chooseTrack')}</Text>
+      <Text style={styles.time}>{playback.elapsedText} / {playback.durationText}</Text>
       <View style={styles.bar} accessibilityElementsHidden>
-        <View style={[styles.progress, { width: `${snapshot.durationMs > 0 ? Math.min(100, snapshot.positionMs / snapshot.durationMs * 100) : 0}%` }]} />
+        <View style={[styles.progress, { width: `${playback.progressPercent}%` }]} />
       </View>
       <View style={styles.row}>
-        <Control label={t('previous')} onPress={() => { void playback.skip(-1); }} disabled={busy || !hasTrack || queue[0]?.id === snapshot.trackId} />
+        <Control label={t('previous')} onPress={() => { void playback.skip(-1); }} disabled={busy || !playback.canGoBack} />
         <Control label={t('rewind')} onPress={() => { void playback.seekRelative(-15000); }} disabled={busy || !hasTrack} />
         <Control label={t(isPlaying ? 'pause' : 'play')} onPress={playback.togglePlayback} selected disabled={busy || queue.length === 0} />
         <Control label={t('forward')} onPress={() => { void playback.seekRelative(15000); }} disabled={busy || !hasTrack} />
-        <Control label={t('next')} onPress={() => { void playback.skip(1); }} disabled={busy || queue.length === 0 || queue.at(-1)?.id === snapshot.trackId} />
+        <Control label={t('next')} onPress={() => { void playback.skip(1); }} disabled={busy || !playback.canGoForward} />
       </View>
       <View style={styles.row}>
         <Control label={t('volume', { percent: Math.round(volume * 100) }) + ' −'} onPress={() => { void playback.adjustVolume(-0.1); }} disabled={busy || volume === 0 || error === 'errorNative'} />

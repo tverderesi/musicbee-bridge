@@ -15,10 +15,15 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
 
 class LocalAudioModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
   private val handler = Handler(Looper.getMainLooper())
-  private val files = mutableMapOf<String, Uri>()
+  private val files = linkedMapOf<String, Uri>()
+  private val titles = mutableMapOf<String, String>()
+  private val saved = linkedSetOf<String>()
+  private val prefs = context.getSharedPreferences("musicbee-local-library", 0)
   private val idsByUri = mutableMapOf<Uri, String>()
   private var previousPick: Promise? = null
   private var pendingPlayer: MediaPlayer? = null
@@ -52,17 +57,68 @@ class LocalAudioModule(private val context: ReactApplicationContext) : ReactCont
               if (it.moveToFirst()) it.getString(0) else null
             }
           } catch (_: Exception) { null }
-          tracks.pushMap(Arguments.createMap().apply {
-            putString("id", id)
-            putString("title", title?.takeIf { it.isNotBlank() } ?: "Audio")
-          })
+          titles[id] = title?.takeIf { it.isNotBlank() } ?: "Audio"
+          if (data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0) {
+            try {
+              context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+              saved.add(id)
+            } catch (_: SecurityException) {
+              // This provider may offer only session access.
+            }
+          }
+          tracks.pushMap(trackPayload(id))
+
         }
       }
+      saveLibrary()
       promise.resolve(tracks)
     }
   }
 
-  init { context.addActivityEventListener(events) }
+  init {
+    handler.post { restoreLibrary() }
+    context.addActivityEventListener(events)
+  }
+
+  private fun trackPayload(id: String) = Arguments.createMap().apply {
+    putString("id", id)
+    putString("title", titles[id] ?: "Audio")
+  }
+
+  private fun restoreLibrary() {
+    val allowed = context.contentResolver.persistedUriPermissions
+      .filter { it.isReadPermission }.map { it.uri }.toSet()
+    val rows = try { JSONArray(prefs.getString("tracks-v1", "[]") ?: "[]") }
+      catch (_: org.json.JSONException) { JSONArray() }
+    for (index in 0 until rows.length().coerceAtMost(2000)) {
+      val row = rows.optJSONObject(index) ?: continue
+      val uri = Uri.parse(row.optString("uri", ""))
+      val id = row.optString("id", "")
+      val title = row.optString("title", "")
+      if (uri.scheme != "content" || uri !in allowed || id.isBlank() ||
+          title.isBlank() || id in files || uri in idsByUri) continue
+      files[id] = uri
+      idsByUri[uri] = id
+      titles[id] = title
+      saved.add(id)
+    }
+    saveLibrary()
+  }
+
+  private fun saveLibrary() {
+    val rows = JSONArray()
+    files.filterKeys { it in saved }.forEach { (id, uri) ->
+      rows.put(JSONObject().put("id", id).put("title", titles[id]).put("uri", uri.toString()))
+    }
+    prefs.edit().putString("tracks-v1", rows.toString()).apply()
+  }
+
+  @ReactMethod
+  fun library(promise: Promise) { handler.post {
+    val tracks = Arguments.createArray()
+    files.keys.forEach { tracks.pushMap(trackPayload(it)) }
+    promise.resolve(tracks)
+  } }
 
   override fun invalidate() {
     context.removeActivityEventListener(events)
