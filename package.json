@@ -1,0 +1,11 @@
+{
+  "name": "musicbee-bridge",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.2",
+  "engines": { "node": ">=22.18.0" },
+  "scripts": {
+    "check": "pnpm test:release && pnpm -r --if-present check",
+    "test:release": "node --disable-warning=ExperimentalWarning --test tools/release-assets.test.ts"
+  }
+}
