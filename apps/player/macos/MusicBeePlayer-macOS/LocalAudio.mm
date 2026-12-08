@@ -120,7 +120,8 @@ RCT_EXPORT_METHOD(selectionCatalog:(RCTPromiseResolveBlock)resolve reject:(RCTPr
     [url getResourceValue:&fileSize forKey:NSURLFileSizeKey error:NULL];
     [url getResourceValue:&regular forKey:NSURLIsRegularFileKey error:NULL];
     if (scoped) [url stopAccessingSecurityScopedResource];
-    if (regular.boolValue && fileSize.longLongValue > 0) {
+    if ([regular isKindOfClass:NSNumber.class] && [(NSNumber *)regular boolValue] &&
+        [fileSize isKindOfClass:NSNumber.class] && [(NSNumber *)fileSize longLongValue] > 0) {
       [items addObject:@{@"id": trackID, @"title": self.titles[trackID], @"bytes": fileSize}];
     }
   }
