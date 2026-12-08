@@ -4,12 +4,17 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      android_release_tag:
+        description: Optional Android-only prerelease tag (vX.Y.Z-preview.N)
+        required: false
+        type: string
 
 permissions:
   contents: read
 concurrency:
-  group: player-${{ github.ref }}
-  cancel-in-progress: true
+  group: player-${{ github.ref }}-${{ inputs.android_release_tag != '' && 'release' || 'ci' }}
+  cancel-in-progress: ${{ inputs.android_release_tag == '' }}
 
 jobs:
   macos:
@@ -195,3 +200,44 @@ jobs:
           path: player-artifacts/
           if-no-files-found: error
           retention-days: 14
+
+  publish-android-preview:
+    name: Publish verified offline Android prerelease
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.android_release_tag != ''
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.android_release_tag }}
+    steps:
+      - name: Verify this run’s exact offline APK and publish it beside its checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-preview\.([1-9][0-9]*)$ ]]; then
+            echo "Use a tag like v0.1.0-preview.1." >&2
+            exit 1
+          fi
+          cd "$(mktemp -d)"
+          apk=PocketHiFi-Android-preview.apk
+          manifest=SHA256SUMS.txt
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name musicbee-player-android-preview-ci --dir .
+          [[ -s "$apk" && -f "$apk" && ! -L "$apk" && -f "$manifest" && ! -L "$manifest" ]]
+          [[ "$(find . -mindepth 1 -maxdepth 1 -printf x)" == xx ]]
+          sha256sum "$apk" | cmp - "$manifest"
+          # The native job has already checked the signature and offline manifest.
+          # Never replace an existing release or silently point an old tag at new bytes.
+          existing_tags="$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$RELEASE_TAG" --jq '.[].ref')"
+          if grep -Fxq "refs/tags/$RELEASE_TAG" <<< "$existing_tags"; then
+            echo "This preview tag already exists; choose a new version." >&2
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" "$apk" "$manifest" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Pocket Hi-Fi Android $RELEASE_TAG" \
+            --notes "Offline Android test preview from \`$GITHUB_SHA\`. This APK is debug-signed, not a store build; different preview builds may not update in place. Do not uninstall an existing build merely to try this APK, because that can erase its library and playlists. No macOS, iOS or MusicBee DLL is included."
