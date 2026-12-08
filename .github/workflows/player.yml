@@ -47,7 +47,7 @@ jobs:
           test -d "$app"
           test -s "$app/Contents/Resources/main.jsbundle"
           executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
-          lipo -verify_arch arm64 "$app/Contents/MacOS/$executable"
+          lipo "$app/Contents/MacOS/$executable" -verify_arch arm64
           mkdir -p player-artifacts
           ditto -c -k --sequesterRsrc --keepParent "$app" player-artifacts/MusicBeePlayer-macOS-arm64-unsigned.zip
           (cd player-artifacts && shasum -a 256 ./*.zip > SHA256SUMS.txt)
@@ -145,7 +145,7 @@ jobs:
           test -d "$app"
           test -s "$app/main.jsbundle"
           executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
-          lipo -verify_arch arm64 "$app/$executable"
+          lipo "$app/$executable" -verify_arch arm64
           mkdir -p player-artifacts
           ditto -c -k --sequesterRsrc --keepParent "$app" player-artifacts/MusicBeePlayer-iOS-Simulator-arm64.zip
           (cd player-artifacts && shasum -a 256 ./*.zip > SHA256SUMS.txt)
