@@ -17,8 +17,18 @@ unlicensed SDK source and temporary fixture files out of the archives. On early
 prereleases, distinguish unsigned/not-notarized bundles and unverified runtime
 checks instead of calling them production releases.
 
-No PR can publish releases. Publication can be added once a native build has
-passed its packaging checks and the first supported host has been exercised.
+No PR or normal push can publish releases. The **Player** workflow can publish an
+offline Android test prerelease when dispatched explicitly against `main` with
+a new `android_release_tag` such as `v0.1.0-preview.1`. It builds and verifies the
+APK first, then checks that the downloaded artifact from that same run contains
+exactly the offline APK and its matching SHA-256 manifest. GitHub Releases
+keeps those files outside the expiring CI artifact. An existing tag is not reused.
+
+This is a debug-signed Android preview, not a production-signed update channel.
+Android may refuse to install it over a build signed with another key; do not
+uninstall a working build merely to test a preview, as local data may be lost.
+This release path does not publish the optional Last.fm build, unsigned macOS,
+the iOS simulator, or the Windows bridge DLL.
 
 ## Windows SDK build
 
