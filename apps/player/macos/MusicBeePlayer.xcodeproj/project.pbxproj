@@ -354,7 +354,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = NO;
-				CODE_SIGN_ENTITLEMENTS = "MusicBeePlayer-macOS/MusicBeePlayer.entitlements";
+				CODE_SIGN_ENTITLEMENTS = "MusicBeePlayer-macOS/Debug.entitlements";
 				INFOPLIST_FILE = "MusicBeePlayer-macOS/Info.plist";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
