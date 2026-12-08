@@ -29,12 +29,13 @@ jobs:
           node-version: '22'
           cache: pnpm
       - run: pnpm install --frozen-lockfile --config.node-linker=hoisted
+      - run: bash apps/player/scripts/link-native-dependencies.sh
       - name: Build the macOS application bundle
         run: |
           set -euo pipefail
           xcodebuild -version
           pod --version
-          pod install --project-directory=apps/player/macos
+          (cd apps/player && pod install --project-directory=macos)
           xcodebuild -workspace apps/player/macos/MusicBeePlayer.xcworkspace \
             -scheme MusicBeePlayer-macOS -configuration Release \
             -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/mb-macos" \
@@ -75,8 +76,12 @@ jobs:
           java-version: '17'
           distribution: temurin
       - run: pnpm install --frozen-lockfile --config.node-linker=hoisted
+      - run: bash apps/player/scripts/link-native-dependencies.sh
       - name: Install the SDK pinned by the Android project
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
+        uses: android-actions/setup-android@651bceb6f9ca583f16b8d75b62c36ded2ae6fc9c # v4.0.0
+        with:
+          cmdline-tools-version: '14742923'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.1.12297006'
       - name: Compile the debug-key-signed, bundled preview
         working-directory: apps/player/android
         run: ./gradlew :app:assemblePreview --no-daemon
@@ -90,7 +95,8 @@ jobs:
           test -s "$RUNNER_TEMP/index.android.bundle"
           sdk="${ANDROID_HOME:?Android SDK is required}/build-tools/36.0.0"
           "$sdk/apksigner" verify "$apk"
-          if "$sdk/aapt" dump permissions "$apk" | grep 'android.permission.INTERNET'; then
+          "$sdk/aapt" dump permissions "$apk" > "$RUNNER_TEMP/android-permissions.txt"
+          if grep 'android.permission.INTERNET' "$RUNNER_TEMP/android-permissions.txt"; then
             echo 'Standalone preview unexpectedly requests network access' >&2
             exit 1
           fi
@@ -121,12 +127,13 @@ jobs:
           node-version: '22'
           cache: pnpm
       - run: pnpm install --frozen-lockfile --config.node-linker=hoisted
+      - run: bash apps/player/scripts/link-native-dependencies.sh
       - name: Build the iOS simulator app
         run: |
           set -euo pipefail
           xcodebuild -version
           pod --version
-          pod install --project-directory=apps/player/ios
+          (cd apps/player && pod install --project-directory=ios)
           xcodebuild -workspace apps/player/ios/MusicBeePlayer.xcworkspace \
             -scheme MusicBeePlayer -configuration Release \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/mb-ios" \

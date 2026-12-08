@@ -111,7 +111,7 @@ internal static class Program
             Reject(400, () => RequestBody.Commit(json.DeserializeObject(
                 "{\"planId\":\"id\",\"confirmed\":true}")));
             var edits = RequestBody.Metadata(json.DeserializeObject(
-                "{\"edits\":[{\"trackId\":\"id\",\"field\":\"genre\",\"expected\":\"\",\"value\":\"Jazz\"}]}")));
+                "{\"edits\":[{\"trackId\":\"id\",\"field\":\"genre\",\"expected\":\"\",\"value\":\"Jazz\"}]}"));
             Equal("", edits.edits[0].expected);
             Equal("Jazz", edits.edits[0].value);
         });
