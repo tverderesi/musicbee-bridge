@@ -1,4 +1,4 @@
-# MusicBee Player
+# Pocket Hi-Fi
 
 Standalone React Native local player. The macOS slice uses the system file picker and AVFoundation; it does not connect to the MusicBee plugin or use the network in player code. Keep local music where it is: the player opens selected files read-only, does not modify tags, and doesn’t upload or copy media. The queue is restored from native file grants used read-only on restart where the provider supports persistent access. Track selection, current position, and language choice remain session-only. Moved, revoked, or provider-only files may need to be added again.
 

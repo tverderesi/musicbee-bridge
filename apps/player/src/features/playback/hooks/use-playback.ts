@@ -1,16 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { audio } from '../service';
-import { adjacentTrack, clampPosition, emptySnapshot, formatTime, mergeTracks } from '../entities/playback';
-import type { LocalTrack, Snapshot } from '../entities/playback';
+import { clampPosition, emptySnapshot, formatTime, mergeTracks, queuedNeighbor, shuffleTracks } from '../entities/playback';
+import type { LocalTrack, Repeat, Snapshot } from '../entities/playback';
 
 export function usePlayback() {
   const [queue, setQueue] = useState<LocalTrack[]>([]);
-  const currentQueue = useRef(queue);
+  const library = useRef(queue);
+  const [order, setOrder] = useState<LocalTrack[] | null>(null);
+  const [shuffled, setShuffled] = useState(false);
+  const [repeat, setRepeat] = useState<Repeat>('off');
+  const sequence = useRef<LocalTrack[] | null>(null);
+  const unshuffled = useRef<LocalTrack[] | null>(null);
+  const shuffleRef = useRef(false);
+  const repeatRef = useRef<Repeat>('off');
+  const [notice, setNotice] = useState<'folderEmpty' | null>(null);
+  const trackById = useMemo(() => new Map(queue.map(track => [track.id, track])), [queue]);
   const [snapshot, setSnapshot] = useState<Snapshot>(emptySnapshot);
   const state = useRef(snapshot);
   const [volume, setVolume] = useState(1);
   const currentVolume = useRef(1);
-  const [error, setError] = useState<'errorNative' | 'errorPlayback' | null>(audio.available ? null : 'errorNative');
+  const [error, setError] = useState<'errorNative' | 'errorPlayback' | 'errorImportLimit' | 'errorMediaPermission' | null>(audio.available ? null : 'errorNative');
+  const [artwork, setArtwork] = useState<{ id: string; uri: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const mounted = useRef(false);
@@ -26,8 +36,12 @@ export function usePlayback() {
     generation.current += 1;
     setBusy(true);
     setError(null);
+    setNotice(null);
     try { await action(); }
-    catch { if (mounted.current) setError('errorPlayback'); }
+    catch (cause) {
+      const code = typeof cause === 'object' && cause !== null && 'code' in cause ? cause.code : null;
+      if (mounted.current) setError((code === 'E_LIBRARY_LIMIT' || code === 'FOLDER_LIMIT') ? 'errorImportLimit' : (code === 'E_MEDIA_PERMISSION' || code === 'MUSIC_PERMISSION') ? 'errorMediaPermission' : 'errorPlayback');
+    }
     finally {
       running.current = false;
       if (mounted.current) setBusy(false);
@@ -41,15 +55,16 @@ export function usePlayback() {
 
   const currentPoll = useRef(async () => {});
   currentPoll.current = async () => {
-    if (running.current || state.current.status !== 'playing') return;
+    const previous = state.current;
+    if (running.current || !previous.trackId || (previous.status !== 'playing' && !audio.observeExternalPlayback)) return;
     const before = generation.current;
     try {
       const next = await audio.snapshot();
       if (!mounted.current || before !== generation.current || running.current) return;
-      apply(next);
+      if (next.trackId !== previous.trackId || next.positionMs !== previous.positionMs || next.durationMs !== previous.durationMs || next.status !== previous.status) apply(next);
       if (next.status === 'error') setError('errorPlayback');
-      if (next.status === 'ended') {
-        const following = adjacentTrack(currentQueue.current, next.trackId, 1);
+      if (next.status === 'ended' && previous.status !== 'ended') {
+        const following = queuedNeighbor(sequence.current ?? library.current, next.trackId, 1, repeatRef.current, true);
         if (following) void run(() => loadAndPlay(following));
       }
     } catch {
@@ -66,10 +81,10 @@ export function usePlayback() {
     if (audio.available) {
       void audio.library().then((saved) => {
         if (!restoring) return;
-        currentQueue.current = mergeTracks(saved, currentQueue.current);
-        setQueue(currentQueue.current);
+        library.current = mergeTracks(saved, library.current);
+        setQueue(library.current);
       }).catch(() => {
-        if (restoring && currentQueue.current.length === 0) setError('errorPlayback');
+        if (restoring && library.current.length === 0) setError('errorPlayback');
       });
     }
     const interval = setInterval(() => { void currentPoll.current(); }, 350);
@@ -81,33 +96,95 @@ export function usePlayback() {
     };
   }, []);
 
+  const loadedTrackId = snapshot.trackId;
+  useEffect(() => {
+    if (!loadedTrackId) return;
+    let active = true;
+    void audio.artwork(loadedTrackId).then(uri => {
+      if (active && uri) setArtwork({ id: loadedTrackId, uri });
+    }).catch(() => { /* Artwork is optional; a missing cover never blocks playback. */ });
+    return () => { active = false; };
+  }, [loadedTrackId]);
+
+  function importTracks(pick: () => Promise<LocalTrack[] | null>, reportEmpty = false, replace = false) {
+    return run(async () => {
+      const tracks = await pick();
+      if (!mounted.current || tracks === null) return;
+      library.current = replace ? tracks : mergeTracks(library.current, tracks);
+      if (replace && sequence.current) {
+        const available = new Set(library.current.map(track => track.id));
+        sequence.current = sequence.current.filter(track => available.has(track.id));
+        unshuffled.current = unshuffled.current?.filter(track => available.has(track.id)) ?? null;
+        setOrder(sequence.current);
+      }
+      setQueue(library.current);
+      if (reportEmpty && tracks.length === 0) setNotice('folderEmpty');
+    });
+  }
+
+  function replaceOrder(tracks: LocalTrack[], first: LocalTrack | undefined, shuffle: boolean) {
+    unshuffled.current = tracks;
+    sequence.current = shuffle ? shuffleTracks(tracks, first?.id ?? null) : tracks;
+    setOrder(sequence.current);
+  }
+
+  const playingQueue = order ?? queue;
   return {
-    queue, snapshot, busy, error, volume,
-    currentTitle: queue.find(track => track.id === snapshot.trackId)?.title,
+    library: queue, queue: playingQueue, snapshot, busy, error, notice, volume, shuffled, repeat,
+    foldersAvailable: audio.foldersAvailable,
+    deviceLibraryAvailable: audio.deviceLibraryAvailable,
+    artwork: artwork?.id === loadedTrackId ? artwork?.uri : undefined,
+    currentTrack: snapshot.trackId ? trackById.get(snapshot.trackId) : undefined,
     elapsedText: formatTime(snapshot.positionMs),
     durationText: formatTime(snapshot.durationMs),
     progressPercent: snapshot.durationMs > 0 ? Math.min(100, snapshot.positionMs / snapshot.durationMs * 100) : 0,
-    canGoBack: adjacentTrack(queue, snapshot.trackId, -1) !== undefined,
-    canGoForward: adjacentTrack(queue, snapshot.trackId, 1) !== undefined,
-    addFiles: () => run(async () => {
-      const tracks = await audio.pick();
-      if (!mounted.current) return;
-      currentQueue.current = mergeTracks(currentQueue.current, tracks);
-      setQueue(currentQueue.current);
+    canGoBack: queuedNeighbor(playingQueue, snapshot.trackId, -1, repeat) !== undefined,
+    canGoForward: queuedNeighbor(playingQueue, snapshot.trackId, 1, repeat) !== undefined,
+    addFiles: () => importTracks(audio.pick),
+    addFolder: () => importTracks(audio.pickFolder, true),
+    importDeviceLibrary: () => importTracks(audio.importDeviceLibrary, false, true),
+    selectTrack: (track: LocalTrack, tracks?: LocalTrack[]) => run(async () => {
+      if (tracks) replaceOrder(tracks, track, shuffleRef.current);
+      await loadAndPlay(track);
     }),
-    selectTrack: (track: LocalTrack) => run(() => loadAndPlay(track)),
+    playCollection: (tracks: LocalTrack[], shuffle: boolean) => run(async () => {
+      if (!tracks.length) return;
+      shuffleRef.current = shuffle;
+      setShuffled(shuffle);
+      replaceOrder(tracks, undefined, shuffle);
+      const track = sequence.current?.[0];
+      if (track) await loadAndPlay(track);
+    }),
+    toggleShuffle: () => {
+      const next = !shuffleRef.current;
+      shuffleRef.current = next;
+      setShuffled(next);
+      const tracks = unshuffled.current ?? library.current;
+      const active = tracks.find(track => track.id === state.current.trackId);
+      replaceOrder(tracks, active, next);
+    },
+    cycleRepeat: () => {
+      const next = repeatRef.current === 'off' ? 'all' : repeatRef.current === 'all' ? 'one' : 'off';
+      repeatRef.current = next;
+      setRepeat(next);
+    },
     togglePlayback: () => run(async () => {
       if (state.current.status === 'playing') { apply(await audio.pause()); return; }
       if (state.current.trackId) {
         if (state.current.status === 'ended') apply(await audio.seek(0));
         apply(await audio.play());
-      } else if (currentQueue.current[0]) {
-        await loadAndPlay(currentQueue.current[0]);
+      } else {
+        const track = (sequence.current ?? library.current)[0];
+        if (track) await loadAndPlay(track);
       }
     }),
     skip: (offset: 1 | -1) => run(async () => {
-      const track = adjacentTrack(currentQueue.current, state.current.trackId, offset);
+      const track = queuedNeighbor(sequence.current ?? library.current, state.current.trackId, offset, repeatRef.current);
       if (track) await loadAndPlay(track);
+    }),
+    seekFraction: (fraction: number) => run(async () => {
+      if (!state.current.trackId || !Number.isFinite(fraction)) return;
+      apply(await audio.seek(clampPosition(state.current.durationMs * fraction, state.current.durationMs)));
     }),
     seekRelative: (delta: number) => run(async () => {
       if (!state.current.trackId) return;

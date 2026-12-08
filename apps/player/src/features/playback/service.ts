@@ -1,7 +1,15 @@
-import { NativeModules } from 'react-native';
+import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
 import { localTracksSchema, snapshotSchema } from './entities/playback';
 
+import { preferencesSchema } from './entities/library';
+import type { Preferences } from './entities/library';
+
 type NativeLocalAudio = {
+  readTrackArtwork?: (id: string) => Promise<unknown>;
+  pickFolder?: () => Promise<unknown>;
+  importDeviceLibrary?: () => Promise<unknown>;
+  loadLibraryPreferences?: () => Promise<string>;
+  saveLibraryPreferences?: (json: string) => Promise<void>;
   pick: () => Promise<unknown>;
   library: () => Promise<unknown>;
   load: (id: string) => Promise<unknown>;
@@ -20,6 +28,28 @@ const requireNative = () => {
 
 export const audio = {
   available: native !== undefined,
+  observeExternalPlayback: Platform.OS === 'android',
+  artwork: async (id: string) => {
+    const value = await native?.readTrackArtwork?.(id);
+    return typeof value === 'string' && value.length < 350000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : null;
+  },
+  foldersAvailable: typeof native?.pickFolder === 'function',
+  deviceLibraryAvailable: typeof native?.importDeviceLibrary === 'function',
+  preferencesAvailable: typeof native?.loadLibraryPreferences === 'function' && typeof native?.saveLibraryPreferences === 'function',
+  pickFolder: async () => {
+    const result = await requireNative().pickFolder?.();
+    return result === null ? null : localTracksSchema.parse(result);
+  },
+  importDeviceLibrary: async () => {
+    if (Platform.OS !== 'android') return null;
+    const permission = Number(Platform.Version) >= 33 ? PermissionsAndroid.PERMISSIONS.READ_MEDIA_AUDIO : PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE;
+    if (await PermissionsAndroid.request(permission) !== PermissionsAndroid.RESULTS.GRANTED) {
+      throw Object.assign(new Error('Audio permission not granted'), { code: 'E_MEDIA_PERMISSION' });
+    }
+    return localTracksSchema.parse(await requireNative().importDeviceLibrary?.());
+  },
+  readPreferences: async () => preferencesSchema.parse(JSON.parse(await requireNative().loadLibraryPreferences?.() ?? '{}')),
+  savePreferences: async (preferences: Preferences) => { await requireNative().saveLibraryPreferences?.(JSON.stringify(preferences)); },
   pick: async () => localTracksSchema.parse(await requireNative().pick()),
   library: async () => localTracksSchema.parse(await requireNative().library()),
   load: async (id: string) => snapshotSchema.parse(await requireNative().load(id)),

@@ -1,0 +1,5 @@
+<resources>
+    <string name="playback_channel">Reprodução de música</string>
+    <string name="playback_pause">Pausar</string>
+    <string name="playback_play">Reproduzir</string>
+</resources>
