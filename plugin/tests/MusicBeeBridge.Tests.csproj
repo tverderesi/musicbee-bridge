@@ -5,5 +5,12 @@
     <AssemblyName>MusicBeeBridge.Tests</AssemblyName>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../MusicBee.Bridge.csproj" /></ItemGroup>
+  <ItemGroup>
+    <Reference Include="System.Web.Extensions" />
+    <!-- No SDK needed; compile the real production logic rather than a duplicate fixture implementation. -->
+    <Compile Include="../BridgeContracts.cs" Link="Bridge/BridgeContracts.cs" />
+    <Compile Include="../BridgeService.cs" Link="Bridge/BridgeService.cs" />
+    <Compile Include="../LocalJournal.cs" Link="Bridge/LocalJournal.cs" />
+    <Compile Include="../LocalHttpServer.cs" Link="Bridge/LocalHttpServer.cs" />
+  </ItemGroup>
 </Project>

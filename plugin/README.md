@@ -7,13 +7,16 @@ The Windows plug-in calls the official MusicBee API; it never opens or modifies 
 Use Windows, .NET SDK 8+, and the .NET Framework 4.8 Developer Pack. From the repository root:
 
 ```powershell
-pwsh -File plugin/Get-MusicBeeSdk.ps1
-dotnet build plugin/MusicBee.Bridge.csproj -c Release
+# This test is independent of the MusicBee SDK.
 dotnet build plugin/tests/MusicBeeBridge.Tests.csproj -c Release
 & plugin/tests/bin/Release/net48/MusicBeeBridge.Tests.exe
+
+# Download MusicBeeInterface.cs from the official developer page in your browser first.
+pwsh -File plugin/Get-MusicBeeSdk.ps1 -SdkPath 'C:\Downloads\MusicBeeInterface.cs'
+dotnet build plugin/MusicBee.Bridge.csproj -c Release
 ```
 
-The official SDK is downloaded from MusicBee and verified against the pinned SHA-256. The SDK is not checked into this repository; the official [SDK download](https://www.getmusicbee.com/download/plugins/MusicBeeInterface.cs) and [developer API thread](https://getmusicbee.com/forum/index.php?topic=1972.0) are authoritative. The smoke suite uses an in-memory library stub and a disposable on-disk journal; it tests behavior, not MusicBee loader/SDK semantics.
+The official SDK is obtained by the operator from MusicBee and verified locally against the pinned SHA-256. Hosted CI does not attempt to retrieve the source from MusicBee’s interactive download protection. The SDK is not checked into this repository; the official [SDK download](https://www.getmusicbee.com/download/plugins/MusicBeeInterface.cs) and [developer API thread](https://getmusicbee.com/forum/index.php?topic=1972.0) are authoritative. The smoke suite uses an in-memory library stub and a disposable on-disk journal; it tests behavior, not MusicBee loader/SDK semantics.
 
 Copy only `plugin/bin/Release/net48/MB_Bridge.dll` to the MusicBee Plugins directory and restart MusicBee. Do not distribute the SDK source with downloads.
 
