@@ -1,0 +1,9 @@
+<resources>
+    <string name="last_fm_setup">Last.fm setup</string>
+    <string name="last_fm_setup_detail">Enter the API key and shared secret for your own Last.fm API app. These are kept on this device and used only to connect to Last.fm. Do not enter your Last.fm password.</string>
+    <string name="last_fm_api_key">API key</string>
+    <string name="last_fm_api_secret">Shared secret</string>
+    <string name="last_fm_open_browser">Open Last.fm</string>
+    <string name="last_fm_invalid_key">Enter the 32-character hexadecimal value.</string>
+    <string name="scrobbling_preview_name">MusicBee Player · Last.fm Preview</string>
+</resources>

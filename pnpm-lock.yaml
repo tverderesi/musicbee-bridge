@@ -10,6 +10,9 @@ importers:
 
   apps/player:
     dependencies:
+      '@musicbee-bridge/lastfm':
+        specifier: workspace:*
+        version: link:../../packages/lastfm
       i18next:
         specifier: 25.8.13
         version: 25.8.13(typescript@5.9.3)
