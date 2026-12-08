@@ -1,0 +1,18 @@
+{
+  "addFiles": "Add files",
+  "appTitle": "MusicBee Player",
+  "chooseTrack": "Choose a track from the queue",
+  "emptyQueue": "Add local audio files to start listening.",
+  "errorNative": "Local audio is unavailable in this build.",
+  "errorPlayback": "Couldn’t complete that audio action. Try another file.",
+  "forward": "Forward 15s",
+  "language": "Language",
+  "localOnly": "Local files · No account or internet required",
+  "next": "Next",
+  "pause": "Pause",
+  "play": "Play",
+  "previous": "Previous",
+  "queue": "Queue",
+  "rewind": "Back 15s",
+  "volume": "Volume: {{percent}}%"
+}

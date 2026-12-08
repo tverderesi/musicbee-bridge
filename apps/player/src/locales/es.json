@@ -1,0 +1,18 @@
+{
+  "addFiles": "Añadir archivos",
+  "appTitle": "Reproductor MusicBee",
+  "chooseTrack": "Elige una pista de la cola",
+  "emptyQueue": "Añade archivos de audio locales para escuchar.",
+  "errorNative": "El audio local no está disponible en esta versión.",
+  "errorPlayback": "No se pudo completar la acción de audio. Prueba con otro archivo.",
+  "forward": "Avanzar 15 s",
+  "language": "Idioma",
+  "localOnly": "Archivos locales · Sin cuenta ni internet",
+  "next": "Siguiente",
+  "pause": "Pausar",
+  "play": "Reproducir",
+  "previous": "Anterior",
+  "queue": "Cola",
+  "rewind": "Retroceder 15 s",
+  "volume": "Volumen: {{percent}} %"
+}

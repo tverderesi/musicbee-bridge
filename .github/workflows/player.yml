@@ -1,0 +1,150 @@
+name: Player
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: player-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS arm64 unsigned compile
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      FORCE_BUNDLING: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --config.node-linker=hoisted
+      - name: Build the macOS application bundle
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          pod --version
+          pod install --project-directory=apps/player/macos
+          xcodebuild -workspace apps/player/macos/MusicBeePlayer.xcworkspace \
+            -scheme MusicBeePlayer-macOS -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/mb-macos" \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+      - name: Package the compile-only artifact
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/mb-macos/Build/Products/Release/MusicBeePlayer.app"
+          test -d "$app"
+          test -s "$app/Contents/Resources/main.jsbundle"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          lipo -verify_arch arm64 "$app/Contents/MacOS/$executable"
+          mkdir -p player-artifacts
+          ditto -c -k --sequesterRsrc --keepParent "$app" player-artifacts/MusicBeePlayer-macOS-arm64-unsigned.zip
+          (cd player-artifacts && shasum -a 256 ./*.zip > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: musicbee-player-macos-arm64-unsigned-ci
+          path: player-artifacts/
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Android preview APK compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: pnpm
+      - uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
+        with:
+          java-version: '17'
+          distribution: temurin
+      - run: pnpm install --frozen-lockfile --config.node-linker=hoisted
+      - name: Install the SDK pinned by the Android project
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006"
+      - name: Compile the debug-key-signed, bundled preview
+        working-directory: apps/player/android
+        run: ./gradlew :app:assemblePreview --no-daemon
+      - name: Verify and name the preview APK
+        run: |
+          set -euo pipefail
+          apk=apps/player/android/app/build/outputs/apk/preview/app-preview.apk
+          test -s "$apk"
+          unzip -t "$apk"
+          unzip -p "$apk" assets/index.android.bundle > "$RUNNER_TEMP/index.android.bundle"
+          test -s "$RUNNER_TEMP/index.android.bundle"
+          sdk="${ANDROID_HOME:?Android SDK is required}/build-tools/36.0.0"
+          "$sdk/apksigner" verify "$apk"
+          if "$sdk/aapt" dump permissions "$apk" | grep 'android.permission.INTERNET'; then
+            echo 'Standalone preview unexpectedly requests network access' >&2
+            exit 1
+          fi
+          mkdir -p player-artifacts
+          cp "$apk" player-artifacts/MusicBeePlayer-Android-preview.apk
+          (cd player-artifacts && sha256sum ./*.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: musicbee-player-android-preview-ci
+          path: player-artifacts/
+          if-no-files-found: error
+          retention-days: 14
+
+  ios:
+    name: iOS arm64 simulator compile
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      FORCE_BUNDLING: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --config.node-linker=hoisted
+      - name: Build the iOS simulator app
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          pod --version
+          pod install --project-directory=apps/player/ios
+          xcodebuild -workspace apps/player/ios/MusicBeePlayer.xcworkspace \
+            -scheme MusicBeePlayer -configuration Release \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/mb-ios" \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+      - name: Package the simulator-only build
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/mb-ios/Build/Products/Release-iphonesimulator/MusicBeePlayer.app"
+          test -d "$app"
+          test -s "$app/main.jsbundle"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+          lipo -verify_arch arm64 "$app/$executable"
+          mkdir -p player-artifacts
+          ditto -c -k --sequesterRsrc --keepParent "$app" player-artifacts/MusicBeePlayer-iOS-Simulator-arm64.zip
+          (cd player-artifacts && shasum -a 256 ./*.zip > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: musicbee-player-ios-simulator-arm64-ci
+          path: player-artifacts/
+          if-no-files-found: error
+          retention-days: 14
