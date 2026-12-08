@@ -1,0 +1,18 @@
+{
+  "addFiles": "Adicionar arquivos",
+  "appTitle": "Player MusicBee",
+  "chooseTrack": "Escolha uma faixa da fila",
+  "emptyQueue": "Adicione arquivos de áudio locais para ouvir.",
+  "errorNative": "O áudio local não está disponível nesta versão.",
+  "errorPlayback": "Não foi possível concluir a ação de áudio. Tente outro arquivo.",
+  "forward": "Avançar 15 s",
+  "language": "Idioma",
+  "localOnly": "Arquivos locais · Sem conta nem internet",
+  "next": "Próxima",
+  "pause": "Pausar",
+  "play": "Reproduzir",
+  "previous": "Anterior",
+  "queue": "Fila",
+  "rewind": "Voltar 15 s",
+  "volume": "Volume: {{percent}}%"
+}
