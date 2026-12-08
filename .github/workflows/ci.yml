@@ -27,7 +27,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
   windows-plugin:
-    name: Windows DLL and fixture tests
+    name: Windows bridge fixtures (no MusicBee SDK)
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
@@ -37,29 +37,9 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: '8.0.x'
-      - name: Download the pinned official MusicBee SDK
+      - name: Compile production bridge logic and fixture harness
         shell: pwsh
-        run: ./plugin/Get-MusicBeeSdk.ps1
-      - name: Build native plugin and fixture harness
-        shell: pwsh
-        run: |
-          dotnet build plugin/MusicBee.Bridge.csproj -c Release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet build plugin/tests/MusicBeeBridge.Tests.csproj -c Release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        run: dotnet build plugin/tests/MusicBeeBridge.Tests.csproj -c Release
       - name: Run the disposable fixture tests
         shell: pwsh
         run: '& ./plugin/tests/bin/Release/net48/MusicBeeBridge.Tests.exe'
-      - name: Package only the plugin DLL
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Path artifacts
-          Compress-Archive -LiteralPath ./plugin/bin/Release/net48/MB_Bridge.dll -DestinationPath ./artifacts/musicbee-bridge-windows.zip
-          $archive = Get-FileHash ./artifacts/musicbee-bridge-windows.zip -Algorithm SHA256
-          "{0}  musicbee-bridge-windows.zip" -f $archive.Hash.ToLowerInvariant() | Set-Content ./artifacts/SHA256SUMS.txt -Encoding utf8
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: musicbee-bridge-windows-ci
-          path: artifacts/
-          if-no-files-found: error
-          retention-days: 14

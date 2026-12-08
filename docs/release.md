@@ -19,3 +19,13 @@ checks instead of calling them production releases.
 
 No PR can publish releases. Publication can be added once a native build has
 passed its packaging checks and the first supported host has been exercised.
+
+## Windows SDK build
+
+The hosted workflow checks production bridge logic through an independent
+fixture harness. A Windows build of the actual DLL requires an official SDK
+file that matches the pinned digest, supplied locally to
+`plugin/Get-MusicBeeSdk.ps1 -SdkPath <path>`. The SDK is not redistributed or
+downloaded by CI. Build the DLL separately, then verify it in a disposable
+MusicBee library before packaging the DLL only. The fixture job alone is not
+license clearance, a DLL build, or a host smoke test.

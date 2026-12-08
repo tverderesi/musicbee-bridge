@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Web.Script.Serialization;
 using MusicBeeBridge;
 
 internal static class Program
@@ -90,6 +91,30 @@ internal static class Program
             Reject(409, () => service.Commit(new CommitRequest { planId = plan }, true));
             if (!fake.members.SequenceEqual(new[] { track2, track })) throw new Exception("Overwrote a user change.");
         });
+        Run("genre counts include every distinct attached genre once per track", (fake, file) => {
+            fake.tags[track + ":genre"] = "Rock; Soul\0Rock";
+            fake.tags[track2 + ":genre"] = "Soul; Funk";
+            var service = new BridgeService(fake, file, false);
+            var result = service.Genres();
+            var items = (Array)result.GetType().GetProperty("items").GetValue(result);
+            var counts = items.Cast<object>().ToDictionary(row => Field(row, "name"),
+                row => (int)row.GetType().GetProperty("trackCount").GetValue(row));
+            if (counts.Count != 3 || counts["Funk"] != 1 || counts["Rock"] != 1 || counts["Soul"] != 2)
+                throw new Exception("Incorrect multi-genre counts.");
+        });
+        Run("JSON scalars cannot be coerced into metadata strings", (fake, file) => {
+            var json = new JavaScriptSerializer();
+            Reject(400, () => RequestBody.Metadata(json.DeserializeObject(
+                "{\"edits\":[{\"trackId\":\"id\",\"field\":\"genre\",\"expected\":123,\"value\":\"Jazz\"}]}")));
+            Reject(400, () => RequestBody.Playlist(json.DeserializeObject(
+                "{\"playlistId\":\"id\",\"expectedTrackIds\":[false],\"trackIds\":[]}")));
+            Reject(400, () => RequestBody.Commit(json.DeserializeObject(
+                "{\"planId\":\"id\",\"confirmed\":true}")));
+            var edits = RequestBody.Metadata(json.DeserializeObject(
+                "{\"edits\":[{\"trackId\":\"id\",\"field\":\"genre\",\"expected\":\"\",\"value\":\"Jazz\"}]}")));
+            Equal("", edits.edits[0].expected);
+            Equal("Jazz", edits.edits[0].value);
+        });
         return failures == 0 ? 0 : 1;
     }
 
@@ -134,7 +159,7 @@ internal static class Program
         public Playlist[] Playlists() => new[] { Playlist(playlist) };
         public Playlist Playlist(string id) => new Playlist { id = id, name = "Test playlist", trackIds = members };
         public string ReadTag(string id, string field) => tags[id + ":" + field];
-        public void RequireTrackWritable(string id) { if (id != track && id != track2) throw BridgeError.NotFound(); }
+        public void RequireTrackWritable(string id, string field) { if (id != track && id != track2) throw BridgeError.NotFound(); }
         public void WriteTags(string id, Edit[] edits)
         {
             if (id == failOn) throw BridgeError.Unavailable();
@@ -144,7 +169,7 @@ internal static class Program
         public void RequirePlaylistWritable(string id, string[] trackIds)
         {
             if (id != playlist) throw BridgeError.NotFound();
-            foreach (var trackId in trackIds) RequireTrackWritable(trackId);
+            foreach (var trackId in trackIds) RequireTrackWritable(trackId, "");
         }
     }
 }

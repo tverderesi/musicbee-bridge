@@ -7,13 +7,16 @@ The Windows plug-in calls the official MusicBee API; it never opens or modifies 
 Use Windows, .NET SDK 8+, and the .NET Framework 4.8 Developer Pack. From the repository root:
 
 ```powershell
-pwsh -File plugin/Get-MusicBeeSdk.ps1
-dotnet build plugin/MusicBee.Bridge.csproj -c Release
+# This test is independent of the MusicBee SDK.
 dotnet build plugin/tests/MusicBeeBridge.Tests.csproj -c Release
 & plugin/tests/bin/Release/net48/MusicBeeBridge.Tests.exe
+
+# Download MusicBeeInterface.cs from the official developer page in your browser first.
+pwsh -File plugin/Get-MusicBeeSdk.ps1 -SdkPath 'C:\Downloads\MusicBeeInterface.cs'
+dotnet build plugin/MusicBee.Bridge.csproj -c Release
 ```
 
-The official SDK is downloaded from MusicBee and verified against the pinned SHA-256. The SDK is not checked into this repository; the official [SDK download](https://www.getmusicbee.com/download/plugins/MusicBeeInterface.cs) and [developer API thread](https://getmusicbee.com/forum/index.php?topic=1972.0) are authoritative. The smoke suite uses an in-memory library stub and a disposable on-disk journal; it tests behavior, not MusicBee loader/SDK semantics.
+The official SDK is obtained by the operator from MusicBee and verified locally against the pinned SHA-256. Hosted CI does not attempt to retrieve the source from MusicBee’s interactive download protection. The SDK is not checked into this repository; the official [SDK download](https://www.getmusicbee.com/download/plugins/MusicBeeInterface.cs) and [developer API thread](https://getmusicbee.com/forum/index.php?topic=1972.0) are authoritative. The smoke suite uses an in-memory library stub and a disposable on-disk journal; it tests behavior, not MusicBee loader/SDK semantics.
 
 Copy only `plugin/bin/Release/net48/MB_Bridge.dll` to the MusicBee Plugins directory and restart MusicBee. Do not distribute the SDK source with downloads.
 
@@ -23,7 +26,7 @@ Copy only `plugin/bin/Release/net48/MB_Bridge.dll` to the MusicBee Plugins direc
 - Configure a randomly generated bearer secret, at least 32 base64url characters, in the MusicBee process environment as `MUSICBEE_BRIDGE_TOKEN`. Do not put it in source control, query strings, command-line history, or logs. Launch MusicBee from the configured environment; an already-running process does not inherit it. All endpoints require the header `Authorization: Bearer <token>`.
 - If Windows reports an access error, from an elevated terminal reserve **that exact loopback URL** for your Windows account using `netsh http add urlacl url=http://127.0.0.1:18888/ user="<COMPUTER-OR-DOMAIN>\<USERNAME>"`. Keep MusicBee itself unelevated. Do not use wildcard prefixes or Everyone ACLs; do not open the firewall. Use `netsh http show urlacl` to check whether an existing reservation belongs to you before changing it.
 - `MUSICBEE_BRIDGE_ENABLE_WRITES=1` allows commits and rollback. It is off by default. A preview neither applies edits nor grants write permission.
-- Metadata can edit title, artist, album, and genre. Compare checks are exact; there is no blind replace. Previewing an edit requires its existing value, and its plan expires in ten minutes, is single-use, and is not shared between metadata and playlist endpoints. The API uses opaque IDs, not caller-chosen paths. IDs can change when a file or playlist is moved.
+- Metadata can edit title, artist, album, and genre. Genre counts use the full genre list; the track payload exposes MusicBee’s primary genre. Multi-value artist and genre edits are refused until their preservation is verified against real MusicBee copies. Compare checks are exact; there is no blind replace. Previewing an edit requires its existing value, and its plan expires in ten minutes, is single-use, and is not shared between metadata and playlist endpoints. The API uses opaque IDs, not caller-chosen paths. IDs can change when a file or playlist is moved.
 - Playlist edits replace or reorder known library members in an existing supported static list (M3U/M3U extended/MBP). Smart, radio, unknown-entry, and other playlist formats are read-only. No deletion or creation endpoint is exposed in this slice.
 
 ## Invariants and recovery

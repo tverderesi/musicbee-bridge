@@ -25,9 +25,11 @@ namespace MusicBeeBridge
         public object Health() => new { apiVersion = 1, writeEnabled = configureWrites && !journal.HasPending };
         public object Tracks(int offset, int limit) => new { items = library.Tracks(offset, limit), total = library.TrackCount() };
         public object Genres() => new { items = library.Genres().Where(v => !string.IsNullOrWhiteSpace(v))
-            .SelectMany(v => v.Split('\0').Select(g => g.Trim()).Where(g => g.Length != 0).Distinct(StringComparer.Ordinal))
+            .SelectMany(v => SplitGenres(v).Distinct(StringComparer.Ordinal))
             .GroupBy(g => g, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
             .Select(g => new { name = g.Key, trackCount = g.Count() }).ToArray() };
+        internal static IEnumerable<string> SplitGenres(string value) =>
+            value.Split(new[] { '\0', ';' }).Select(g => g.Trim()).Where(g => g.Length != 0);
         public object Playlists() => new { items = library.Playlists().Select(p => new { p.id, p.name }).ToArray() };
         public Playlist Playlist(string id) => library.Playlist(id);
 
@@ -40,6 +42,7 @@ namespace MusicBeeBridge
             {
                 if (edit == null || !BridgeIds.TrackOrPlaylist(edit.trackId) ||
                     !allowedFields.Contains(edit.field ?? "") || !ValidText(edit.expected) || !ValidText(edit.value) ||
+                    ((edit.field == "genre" || edit.field == "artist") && edit.value.Contains(";")) ||
                     !seen.Add(edit.trackId + ":" + edit.field))
                     throw BridgeError.Invalid("Metadata edit is invalid or duplicated.");
             }
@@ -98,7 +101,7 @@ namespace MusicBeeBridge
             {
                 foreach (var edit in changes.edits)
                 {
-                    library.RequireTrackWritable(edit.trackId);
+                    library.RequireTrackWritable(edit.trackId, edit.field);
                     if (!string.Equals(library.ReadTag(edit.trackId, edit.field), edit.expected, StringComparison.Ordinal))
                         throw BridgeError.Conflict();
                 }
