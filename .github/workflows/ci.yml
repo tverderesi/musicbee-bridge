@@ -1,0 +1,65 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  workspace:
+    name: TypeScript workspace and artifact tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+  windows-plugin:
+    name: Windows DLL and fixture tests
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '8.0.x'
+      - name: Download the pinned official MusicBee SDK
+        shell: pwsh
+        run: ./plugin/Get-MusicBeeSdk.ps1
+      - name: Build native plugin and fixture harness
+        shell: pwsh
+        run: |
+          dotnet build plugin/MusicBee.Bridge.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build plugin/tests/MusicBeeBridge.Tests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run the disposable fixture tests
+        shell: pwsh
+        run: '& ./plugin/tests/bin/Release/net48/MusicBeeBridge.Tests.exe'
+      - name: Package only the plugin DLL
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path artifacts
+          Compress-Archive -LiteralPath ./plugin/bin/Release/net48/MB_Bridge.dll -DestinationPath ./artifacts/musicbee-bridge-windows.zip
+          $archive = Get-FileHash ./artifacts/musicbee-bridge-windows.zip -Algorithm SHA256
+          "{0}  musicbee-bridge-windows.zip" -f $archive.Hash.ToLowerInvariant() | Set-Content ./artifacts/SHA256SUMS.txt -Encoding utf8
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: musicbee-bridge-windows-ci
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
