@@ -8,6 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		509000000000000000000013 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 509000000000000000000014 /* AVFoundation.framework */; };
+		509000000000000000000040 /* ImageIO.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 509000000000000000000041 /* ImageIO.framework */; };
+		509000000000000000000042 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 509000000000000000000043 /* CoreGraphics.framework */; };
+		509000000000000000000044 /* UniformTypeIdentifiers.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 509000000000000000000045 /* UniformTypeIdentifiers.framework */; };
 		509000000000000000000011 /* LocalAudio.mm in Sources */ = {isa = PBXBuildFile; fileRef = 509000000000000000000012 /* LocalAudio.mm */; };
 		0C80B921A6F3F58F76C31292 /* libPods-MusicBeePlayer.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5DCACB8F33CDC322A6C60F78 /* libPods-MusicBeePlayer.a */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
@@ -17,6 +20,9 @@
 
 /* Begin PBXFileReference section */
 		509000000000000000000014 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		509000000000000000000041 /* ImageIO.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ImageIO.framework; path = System/Library/Frameworks/ImageIO.framework; sourceTree = SDKROOT; };
+		509000000000000000000043 /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+		509000000000000000000045 /* UniformTypeIdentifiers.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UniformTypeIdentifiers.framework; path = System/Library/Frameworks/UniformTypeIdentifiers.framework; sourceTree = SDKROOT; };
 		509000000000000000000012 /* LocalAudio.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = LocalAudio.mm; path = MusicBeePlayer/LocalAudio.mm; sourceTree = "<group>"; };
 		13B07F961A680F5B00A75B9A /* MusicBeePlayer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MusicBeePlayer.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = MusicBeePlayer/Images.xcassets; sourceTree = "<group>"; };
@@ -36,6 +42,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				509000000000000000000013 /* AVFoundation.framework in Frameworks */,
+				509000000000000000000040 /* ImageIO.framework in Frameworks */,
+				509000000000000000000042 /* CoreGraphics.framework in Frameworks */,
+				509000000000000000000044 /* UniformTypeIdentifiers.framework in Frameworks */,
 				0C80B921A6F3F58F76C31292 /* libPods-MusicBeePlayer.a in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -60,6 +69,9 @@
 			isa = PBXGroup;
 			children = (
 				509000000000000000000014 /* AVFoundation.framework */,
+				509000000000000000000041 /* ImageIO.framework */,
+				509000000000000000000043 /* CoreGraphics.framework */,
+				509000000000000000000045 /* UniformTypeIdentifiers.framework */,
 				ED297162215061F000B7C4FE /* JavaScriptCore.framework */,
 				5DCACB8F33CDC322A6C60F78 /* libPods-MusicBeePlayer.a */,
 			);

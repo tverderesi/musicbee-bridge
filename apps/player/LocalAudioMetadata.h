@@ -1,6 +1,6 @@
 // Shared Apple bridge metadata. Never infer tags from paths or send original artwork bytes.
 #import <AVFoundation/AVFoundation.h>
-@import ImageIO;
+#import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 static NSString *MusicBeeTaggedString(NSArray<AVMetadataItem *> *items, AVMetadataKey key) {
