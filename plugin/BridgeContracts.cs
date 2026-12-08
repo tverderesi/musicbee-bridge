@@ -36,6 +36,14 @@ namespace MusicBeeBridge
         public string[] expectedTrackIds { get; set; }
         public string[] trackIds { get; set; }
     }
+    public sealed class PlaylistMatchItem
+    {
+        public string title { get; set; }
+        public string artist { get; set; }
+        public string album { get; set; }
+    }
+    public sealed class PlaylistMatchRequest { public PlaylistMatchItem[] items { get; set; } }
+
     public sealed class CommitRequest { public string planId { get; set; } }
 
     // Version tokens and raw paths are internal to the host adapter and are never serialized.

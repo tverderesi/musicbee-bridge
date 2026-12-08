@@ -115,6 +115,20 @@ internal static class Program
             Equal("", edits.edits[0].expected);
             Equal("Jazz", edits.edits[0].value);
         });
+        Run("import matches only unique normalized entries, preserving input order", (fake, file) => {
+            var service = new BridgeService(fake, file, false);
+            var result = service.MatchPlaylist(new PlaylistMatchRequest { items = new[] {
+                new PlaylistMatchItem { title = "  Cafe\u0301  ", artist = "band", album = "SECOND" },
+                new PlaylistMatchItem { title = "Café", artist = "Band" },
+                new PlaylistMatchItem { title = "Nonexistent", artist = "Band" }
+            }});
+            var rows = ((Array)result.GetType().GetProperty("items").GetValue(result)).Cast<object>().ToArray();
+            Equal("matched", Field(rows[0], "status"));
+            var ids = (string[])rows[0].GetType().GetProperty("trackIds").GetValue(rows[0]);
+            Equal(track2, ids.Single());
+            Equal("ambiguous", Field(rows[1], "status"));
+            Equal("missing", Field(rows[2], "status"));
+        });
         return failures == 0 ? 0 : 1;
     }
 
@@ -154,7 +168,10 @@ internal static class Program
         public string failOn;
         public string[] members = new[] { track, track2, track };
         public int TrackCount() => 2;
-        public Track[] Tracks(int offset, int limit) => Array.Empty<Track>();
+        public Track[] Tracks(int offset, int limit) => new[] {
+            new Track { id = track, title = "Café", artist = "Band", album = "First", genre = "Rock" },
+            new Track { id = track2, title = "Café", artist = "Band", album = "Second", genre = "Funk" }
+        }.Skip(offset).Take(limit).ToArray();
         public IEnumerable<string> Genres() => tags.Values;
         public Playlist[] Playlists() => new[] { Playlist(playlist) };
         public Playlist Playlist(string id) => new Playlist { id = id, name = "Test playlist", trackIds = members };

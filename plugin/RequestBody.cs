@@ -33,6 +33,23 @@ namespace MusicBeeBridge
             };
         }
 
+        public static PlaylistMatchRequest Match(object input)
+        {
+            var root = Record(input, "items");
+            return new PlaylistMatchRequest { items = List(root["items"], 200).Select(item =>
+            {
+                var raw = item as IDictionary<string, object>;
+                if (raw == null) throw BridgeError.Invalid("Import entries must be JSON objects.");
+                var row = raw.ContainsKey("album")
+                    ? Record(item, "title", "artist", "album")
+                    : Record(item, "title", "artist");
+                return new PlaylistMatchItem {
+                    title = Text(row["title"]), artist = Text(row["artist"]),
+                    album = row.TryGetValue("album", out var album) ? Text(album) : null
+                };
+            }).ToArray() };
+        }
+
         public static CommitRequest Commit(object input)
         {
             var root = Record(input, "planId");
