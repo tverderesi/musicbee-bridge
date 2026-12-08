@@ -36,6 +36,6 @@ Localize connection, consent, reconnect, and pending/error labels in the app's e
 
 ## Development
 
-Node 24. From this directory: `npm ci`, `npm run typecheck`, and `npm test`. Tests never call Last.fm.
+Node 24. From the workspace root: `pnpm install --frozen-lockfile` and `pnpm --filter @musicbee-bridge/lastfm check`. The package uses the root workspace lockfile. The check runs strict TypeScript and the Node test suite; tests never call Last.fm.
 
 Protocol references: [scrobbling guide](https://www.last.fm/api/scrobbling), [track.scrobble](https://www.last.fm/api/show/track.scrobble), [authentication specification](https://www.last.fm/api/authspec), [desktop authorization](https://www.last.fm/api/desktopauth).
