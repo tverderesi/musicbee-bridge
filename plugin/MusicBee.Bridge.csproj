@@ -15,6 +15,6 @@
     <Reference Include="System.Web.Extensions" />
   </ItemGroup>
   <Target Name="CheckOfficialSdk" BeforeTargets="BeforeBuild" Condition="!Exists('MusicBeeInterface.cs')">
-    <Error Text="MusicBeeInterface.cs is missing. Run plugin/Get-MusicBeeSdk.ps1, then build again." />
+    <Error Text="MusicBeeInterface.cs is missing. Supply the official file with plugin/Get-MusicBeeSdk.ps1 -SdkPath &quot;path-to-official-download&quot;, then build again." />
   </Target>
 </Project>

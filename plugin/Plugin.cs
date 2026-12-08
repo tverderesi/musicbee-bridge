@@ -12,6 +12,7 @@ namespace MusicBeePlugin
         private MusicBeeApiInterface api;
         private readonly object lifecycle = new object();
         private LocalHttpServer server;
+        private MusicBeeLibrary adapter;
 
         public PluginInfo Initialise(IntPtr apiInterfacePtr)
         {
@@ -38,7 +39,7 @@ namespace MusicBeePlugin
             if (type != NotificationType.PluginStartup) return;
             lock (lifecycle)
             {
-                if (server != null) return;
+                if (server != null && !server.IsStopped) return;
                 var token = Environment.GetEnvironmentVariable("MUSICBEE_BRIDGE_TOKEN");
                 if (!ValidToken(token))
                 {
@@ -59,11 +60,12 @@ namespace MusicBeePlugin
                     var storage = api.Setting_GetPersistentStoragePath();
                     if (string.IsNullOrWhiteSpace(storage) || !Path.IsPathRooted(storage))
                         throw new InvalidOperationException();
-                    var adapter = new MusicBeeLibrary(api);
+                    var library = new MusicBeeLibrary(api);
                     var journal = new LocalJournal(Path.Combine(storage, "MusicBeeBridge", "journal"));
                     var writes = Environment.GetEnvironmentVariable("MUSICBEE_BRIDGE_ENABLE_WRITES") == "1";
-                    candidate = new LocalHttpServer(port, token, new BridgeService(adapter, journal, writes), adapter.StartRequest);
+                    candidate = new LocalHttpServer(port, token, new BridgeService(library, journal, writes), library.StartRequest);
                     candidate.Start();
+                    adapter = library;
                     server = candidate;
                 }
                 catch (Exception ex)
@@ -88,8 +90,8 @@ namespace MusicBeePlugin
         {
             lock (lifecycle)
             {
+                adapter?.Stop();
                 server?.Dispose();
-                server = null;
             }
         }
     }
