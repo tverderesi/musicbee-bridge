@@ -104,6 +104,7 @@ namespace MusicBeeBridge
                 {
                     case "/v1/metadata/preview": return service.PreviewMetadata(RequestBody.Metadata(Read(req)));
                     case "/v1/metadata/commit": return service.Commit(RequestBody.Commit(Read(req)), false);
+                    case "/v1/playlists/match": return service.MatchPlaylist(RequestBody.Match(Read(req)));
                     case "/v1/playlists/preview": return service.PreviewPlaylist(RequestBody.Playlist(Read(req)));
                     case "/v1/playlists/commit": return service.Commit(RequestBody.Commit(Read(req)), true);
                 }

@@ -31,6 +31,7 @@ namespace MusicBeeBridge
         internal static IEnumerable<string> SplitGenres(string value) =>
             value.Split(new[] { '\0', ';' }).Select(g => g.Trim()).Where(g => g.Length != 0);
         public object Playlists() => new { items = library.Playlists().Select(p => new { p.id, p.name }).ToArray() };
+        public object MatchPlaylist(PlaylistMatchRequest request) => PlaylistMatcher.Match(library, request);
         public Playlist Playlist(string id) => library.Playlist(id);
 
         public object PreviewMetadata(MetadataRequest request)
