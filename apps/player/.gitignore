@@ -1,0 +1,7 @@
+node_modules/
+build/
+**/Pods/
+**/xcuserdata/
+**/.xcode.env.local
+**/.gradle/
+**/local.properties

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>MusicBeeBridge.Tests</AssemblyName>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Web.Extensions" />
+    <!-- No SDK needed; compile the real production logic rather than a duplicate fixture implementation. -->
+    <Compile Include="../BridgeContracts.cs" Link="Bridge/BridgeContracts.cs" />
+    <Compile Include="../BridgeService.cs" Link="Bridge/BridgeService.cs" />
+    <Compile Include="../LocalJournal.cs" Link="Bridge/LocalJournal.cs" />
+    <Compile Include="../RequestBody.cs" Link="Bridge/RequestBody.cs" />
+    <Compile Include="../LocalHttpServer.cs" Link="Bridge/LocalHttpServer.cs" />
+  </ItemGroup>
+</Project>
