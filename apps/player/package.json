@@ -9,7 +9,7 @@
     "android": "react-native run-android",
     "ios": "react-native run-ios",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test src/features/playback/__tests__/*.test.ts",
+    "test": "node --import tsx --test src/features/*/__tests__/*.test.ts",
     "lint:translations": "node --import tsx --test src/features/playback/__tests__/translations.test.ts",
     "check": "pnpm typecheck && pnpm test"
   },

@@ -108,6 +108,35 @@ RCT_EXPORT_METHOD(library:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseReje
   resolve(tracks);
 }
 
+// Work only with previously granted file IDs and metadata. Never return a path.
+RCT_EXPORT_METHOD(selectionCatalog:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
+  NSMutableArray *items = [NSMutableArray array];
+  for (NSString *trackID in self.fileOrder) {
+    NSURL *url = self.files[trackID];
+    if (![url.pathExtension.lowercaseString isEqualToString:@"flac"]) continue;
+    BOOL scoped = [url startAccessingSecurityScopedResource];
+    id fileSize = nil;
+    id regular = nil;
+    [url getResourceValue:&fileSize forKey:NSURLFileSizeKey error:NULL];
+    [url getResourceValue:&regular forKey:NSURLIsRegularFileKey error:NULL];
+    if (scoped) [url stopAccessingSecurityScopedResource];
+    if (regular.boolValue && fileSize.longLongValue > 0) {
+      [items addObject:@{@"id": trackID, @"title": self.titles[trackID], @"bytes": fileSize}];
+    }
+  }
+  resolve(items);
+}
+
+RCT_EXPORT_METHOD(loadPhoneReviews:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
+  resolve([NSUserDefaults.standardUserDefaults stringForKey:@"MusicBeePhoneReviewsV1"] ?: @"[]");
+}
+
+RCT_EXPORT_METHOD(savePhoneReviews:(NSString *)reviews resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
+  if (reviews.length > 320000) { reject(@"TOO_LARGE", @"Selection is too large", nil); return; }
+  [NSUserDefaults.standardUserDefaults setObject:reviews forKey:@"MusicBeePhoneReviewsV1"];
+  resolve(nil);
+}
+
 - (void)dealloc {
   [_player stop];
   [_scopedURL stopAccessingSecurityScopedResource];

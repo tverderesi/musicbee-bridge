@@ -12,7 +12,7 @@ function Control({ label, onPress, disabled, selected }: {
   </Pressable>;
 }
 
-export function Player() {
+export function Player({ onToSync }: { onToSync: () => void }) {
   const { t, i18n } = useTranslation();
   const playback = usePlaybackView();
   const { busy, queue, snapshot, volume, error } = playback;
@@ -23,6 +23,7 @@ export function Player() {
     <View style={styles.header}>
       <View><Text accessibilityRole="header" style={styles.title}>{t('appTitle')}</Text>
         <Text style={styles.secondary}>{t('localOnly')}</Text></View>
+      <Control label={t('deckTitle')} onPress={onToSync} />
       <Control label={t('addFiles')} onPress={playback.addFiles} disabled={busy || error === 'errorNative'} />
     </View>
     <View style={styles.card}>

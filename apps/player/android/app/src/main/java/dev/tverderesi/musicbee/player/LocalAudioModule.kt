@@ -120,6 +120,43 @@ class LocalAudioModule(private val context: ReactApplicationContext) : ReactCont
     promise.resolve(tracks)
   } }
 
+  // Only previously selected SAF URIs; return opaque IDs and metadata, never a URI.
+  @ReactMethod
+  fun selectionCatalog(promise: Promise) { handler.post {
+    val tracks = Arguments.createArray()
+    for ((id, uri) in files) {
+      try {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+          null, null, null)?.use {
+          if (it.moveToFirst() && !it.isNull(0) && !it.isNull(1) &&
+              it.getString(0).endsWith(".flac", ignoreCase = true) && it.getLong(1) > 0) {
+            val payload = trackPayload(id)
+            payload.putDouble("bytes", it.getLong(1).toDouble())
+            tracks.pushMap(payload)
+          }
+        }
+      } catch (_: Exception) {
+        // Missing grants and unknown sizes are excluded from the byte-capped deck.
+      }
+    }
+    promise.resolve(tracks)
+  } }
+
+  @ReactMethod
+  fun loadPhoneReviews(promise: Promise) { handler.post {
+    promise.resolve(prefs.getString("phone-reviews-v1", "[]") ?: "[]")
+  } }
+
+  @ReactMethod
+  fun savePhoneReviews(reviews: String, promise: Promise) { handler.post {
+    if (reviews.length > 320000) {
+      promise.reject("TOO_LARGE", "Selection is too large")
+    } else {
+      prefs.edit().putString("phone-reviews-v1", reviews).apply()
+      promise.resolve(null)
+    }
+  } }
+
   override fun invalidate() {
     context.removeActivityEventListener(events)
     handler.post {

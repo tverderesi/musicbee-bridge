@@ -1,5 +1,5 @@
 import { AppRegistry } from 'react-native';
-import { PlayerPage } from './src/features/playback/pages/PlayerPage';
+import { PlayerApp } from './src/PlayerApp';
 import './src/i18n';
 
-AppRegistry.registerComponent('MusicBeePlayer', () => PlayerPage);
+AppRegistry.registerComponent('MusicBeePlayer', () => PlayerApp);
