@@ -6,7 +6,7 @@ Local REST bridge for MusicBee's native plugin API. No direct `.mbl` edits.
 Experimental source; not yet validated inside MusicBee. Do not use against your only copy of a music library.
 
 ## Build
-Download the official [MusicBeeInterface.cs](https://getmusicbee.com/download/plugins/MusicBeeInterface.cs) into `plugin/`, then run `dotnet build plugin -c Release` on Windows. Copy `MB_Bridge.dll` into MusicBee's Plugins folder. Restart MusicBee.
+Follow the [Windows build and verification guide](plugin/README.md) to verify the official SDK and compile `MB_Bridge.dll` before testing on a disposable MusicBee library.
 
 ## Security
 Loopback only; bearer token required for all requests. Writes additionally require an explicit environment opt-in and expected old genre. Metadata commits can change audio files. Back up first.
