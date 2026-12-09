@@ -16,7 +16,7 @@ pwsh -File plugin/Get-MusicBeeSdk.ps1 -SdkPath 'C:\Downloads\MusicBeeInterface.c
 dotnet build plugin/MusicBee.Bridge.csproj -c Release
 ```
 
-The official SDK is obtained by the operator from MusicBee and verified locally against the pinned SHA-256. Hosted CI does not attempt to retrieve the source from MusicBee’s interactive download protection. The SDK is not checked into this repository; the official [SDK download](https://www.getmusicbee.com/download/plugins/MusicBeeInterface.cs) and [developer API thread](https://getmusicbee.com/forum/index.php?topic=1972.0) are authoritative. The smoke suite uses an in-memory library stub and a disposable on-disk journal; it tests behavior, not MusicBee loader/SDK semantics.
+The official SDK is verified against the pinned SHA-256 before compilation. The separate Windows SDK workflow uses the same pin, fetches directly from MusicBee, and checks the actual DLL entry points. If the official download is unavailable, the workflow fails rather than compiling against a fallback. It does not upload the SDK or DLL. The SDK is not checked into this repository; the official [SDK download](https://www.getmusicbee.com/download/plugins/MusicBeeInterface.cs) and [developer API thread](https://getmusicbee.com/forum/index.php?topic=1972.0) are authoritative. The smoke suite uses an in-memory library stub and a disposable on-disk journal; it tests behavior, not MusicBee loader/SDK semantics. Even a passing official-SDK build does not replace the native host checklist below.
 
 Copy only `plugin/bin/Release/net48/MB_Bridge.dll` to the MusicBee Plugins directory and restart MusicBee. Do not distribute the SDK source with downloads.
 
