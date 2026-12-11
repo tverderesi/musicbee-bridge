@@ -5,7 +5,7 @@ MusicBee remains authoritative when connected; the player also supports standalo
 ## Components
 - plugin: C# MusicBee plugin, loopback HTTP, authenticated access, explicit write opt-in, preview and journal.
 - packages/client: typed REST client.
-- packages/shared: shared contracts.
+- packages/shared: shared contracts and the [offline playlist staging tool](../packages/shared/src/playlist-import/README.md).
 - packages/mcp: tool adapter with explicit approval for writes.
 - apps/player: React Native with React Native macOS; native playback adapter, local library and optional bridge connection.
 - apps/dashboard: React/Vite library administration.

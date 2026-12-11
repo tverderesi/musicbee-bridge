@@ -10,6 +10,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --import tsx --test test/*.test.ts",
+    "playlist:stage": "node --import tsx src/playlist-import/cli.ts",
     "openapi": "node --import tsx src/export-openapi.ts",
     "check": "pnpm run typecheck && pnpm test"
   },
