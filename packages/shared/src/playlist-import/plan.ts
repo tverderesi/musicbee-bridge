@@ -6,6 +6,7 @@ type PlannedRow =
   | (Row & { status: "unmapped" | "missing" | "ambiguous" | "invalid" });
 
 const maxPlaylistSize = 2 * 1024 * 1024;
+const maxStagedCharacters = 8 * 1024 * 1024;
 const invalidSegment = /[<>:"|?*\\/\u0000-\u001f\u007f]|[. ]$/u;
 const reservedName = /^(?:con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])$/iu;
 
@@ -71,8 +72,11 @@ export function planSamsungPlaylist(text: string, mapping: PrefixMapping, catalo
   for (const row of rows) {
     if (row.status === "matched") lines.push(row.track.path);
   }
-  const stagedM3u = lines.length > 0 && lines.length === rows.length
-    ? ["#EXTM3U", ...lines, ""].join("\r\n")
-    : null;
+  let stagedM3u: string | null = null;
+  if (lines.length > 0 && lines.length === rows.length) {
+    const characters = lines.reduce((size, line) => size + line.length + 2, 9);
+    if (characters > maxStagedCharacters) throw new RangeError("Staged playlist exceeds the output limit.");
+    stagedM3u = ["#EXTM3U", ...lines, ""].join("\r\n");
+  }
   return { rows, stagedM3u };
 }
