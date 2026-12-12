@@ -4,15 +4,18 @@
 
 ## Where we are
 
-- The bridge's SDK-independent Windows fixtures passed on [the native integration draft](https://github.com/tverderesi/musicbee-bridge/pull/3). That compiles and exercises bridge logic, not the MusicBee plugin DLL. Building the actual DLL requires the official, checksum-pinned SDK supplied through an authorized local path. The DLL has not been loaded or exercised in MusicBee.
-- [The player integration draft](https://github.com/tverderesi/musicbee-bridge/pull/10) combines the TypeScript workspace, player, REST/OpenAPI, MCP and Last.fm work. [Workspace and fixture CI](https://github.com/tverderesi/musicbee-bridge/actions/runs/47971080238) passed. The [native matrix](https://github.com/tverderesi/musicbee-bridge/actions/runs/47971080232) is tracked separately. The Android preview APK build passed at this checkpoint; a build does not establish installation, durable file access, playback or a release. macOS and iOS device behavior is unverified.
+- The actual MusicBee DLL was cross-compiled against the official, checksum-pinned SDK in [#29](https://github.com/tverderesi/musicbee-bridge/pull/29). Hosted Windows tests still use SDK-independent fixtures. Neither check proves the plugin loads in MusicBee or can safely write to a library.
+- [#24](https://github.com/tverderesi/musicbee-bridge/pull/24) and [#26](https://github.com/tverderesi/musicbee-bridge/pull/26) added local library browsing, recursive folder import, Android media controls, and lyrics and playback settings. [Workspace CI](https://github.com/tverderesi/musicbee-bridge/actions/runs/48791531329) and the [native matrix](https://github.com/tverderesi/musicbee-bridge/actions/runs/48791531373) passed after #31: unsigned macOS compile, Android APK compile, and iOS simulator compile. These are builds, not physical-device playback or installable releases.
+- [#30](https://github.com/tverderesi/musicbee-bridge/pull/30) and [#31](https://github.com/tverderesi/musicbee-bridge/pull/31) stage an all-resolved Samsung Music export as a new offline M3U8, without opening a music library. The [Windows rehearsal](windows-playlist-rehearsal.md) separates staging evidence from actual MusicBee import and playback.
 - No real library writes, Last.fm scrobbles or public native releases have been verified.
 
 ## What to build next
 
-Finish the swipe deck as **20-track rounds** before adding any other selection mechanics. A round should feel small enough to finish, show reviewed and remaining tracks, and let the listener resume or undo a decision. Kept tracks collect in the local **To Sync** playlist. Prove the loop with synthetic catalogs; no playlist writes or transfer are needed for this milestone.
+The [20-track rounds and local To Sync shortlist](../apps/player/TO-SYNC.md) already have fixture coverage. Check resume, undo, touch and retained grants with disposable media on-device before expanding the selection flow. The shortlist does not copy or publish anything.
 
-After rounds work, add optional audition previews and then storage swaps. A preview should never count as a Last.fm listen. For a swap, show the tracks removed or added and the new storage total before applying it to the local shortlist. Neither is available in the first round-based version.
+Keep two host checks separate. On Windows, verify playlist import in a disposable MusicBee profile. On a real Mac, use two tagged disposable FLACs with distinct cover art: test offline queue, seek and restored grants first, then Control Center metadata and controls, hardware media keys, and the existing NowPlayingWidget only if already installed. Passing one does not imply the others passed.
+
+After platform validation, add optional audition previews and storage swaps. Auditions must not count as Last.fm listens. Show removed and added tracks and the resulting storage total before applying a swap to the local shortlist.
 
 ## Delivery order
 
