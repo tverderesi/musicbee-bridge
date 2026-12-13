@@ -1,6 +1,6 @@
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { PHONE_TARGET_BYTES } from '../entities/deck';
+import { bytesPerGB } from '../../../phone-storage-target';
 import { useDeckView } from '../store';
 import { SwipeCard } from './swipe-card';
 
@@ -30,8 +30,9 @@ export function Deck({ onBack }: { onBack: () => void }) {
     </View>
     <Text accessibilityRole="header" style={styles.title}>{t(deck.showList ? 'deckList' : 'deckTitle')}</Text>
     <Text accessibilityLiveRegion="polite" style={styles.detail}>
-      {t('deckBudget', { used: number(deck.bytes / 1e9), total: number(PHONE_TARGET_BYTES / 1e9) })}
+      {t('deckBudget', { used: number(deck.bytes / bytesPerGB), total: number(deck.targetBytes / bytesPerGB) })}
     </Text>
+    {deck.overBudget && <Text accessibilityRole="alert" style={styles.detail}>{t('deckOverTarget')}</Text>}
     {deck.kind === 'demo' && <Text style={styles.detail}>{t('deckDemoMode')}</Text>}
     {deck.error && <Text accessibilityRole="alert" style={styles.detail}>{t(deck.error)}</Text>}
     {deck.showList ? <FlatList data={deck.playlist} keyExtractor={track => track.id}

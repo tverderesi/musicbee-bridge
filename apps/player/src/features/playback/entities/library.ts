@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { LocalTrack } from './playback';
+import { phoneTargetGBSchema } from '../../../phone-storage-target';
 
 export const tabs = ['tracks', 'albums', 'artists', 'folders', 'playlists', 'favorites', 'genres', 'composers'] as const;
 export type Tab = typeof tabs[number];
@@ -7,7 +8,10 @@ export type GroupTab = 'albums' | 'artists' | 'folders' | 'genres' | 'composers'
 export type Group = { id: string; label: string | null; subtitle?: string; tracks: LocalTrack[] };
 
 const playlist = z.object({ id: z.string(), name: z.string().trim().min(1).max(80), trackIds: z.array(z.string()) });
-export const preferencesSchema = z.object({ favorites: z.array(z.string()), playlists: z.array(playlist) });
+export const preferencesSchema = z.object({
+  favorites: z.array(z.string()), playlists: z.array(playlist),
+  phoneTargetGB: phoneTargetGBSchema.optional().catch(undefined),
+});
 export type Preferences = z.infer<typeof preferencesSchema>;
 export const emptyPreferences: Preferences = { favorites: [], playlists: [] };
 

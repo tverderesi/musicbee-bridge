@@ -52,3 +52,18 @@ test('restores work in an interrupted round instead of starting it over', () => 
   const last = changeDeck(loaded, { type: 'review', id: '19', choice: 'skip' });
   assert.equal(deckView(startDeck(catalog, last.reviews)).current, undefined);
 });
+
+test('a lower storage target keeps previous choices and blocks additional keeps', () => {
+  const catalog = [track('kept', 2_000_000_000), track('next', 1)];
+  const already = [{ id: 'kept', choice: 'keep' as const }];
+  const smaller = startDeck(catalog, already, 1);
+  assert.equal(deckView(smaller).overBudget, true);
+  assert.deepEqual(deckView(smaller).playlist.map(x => x.id), ['kept']);
+  assert.equal(changeDeck(smaller, { type: 'review', id: 'next', choice: 'keep' }), smaller);
+  assert.equal(changeDeck(smaller, { type: 'review', id: 'next', choice: 'skip' }).reviews.length, 2);
+  const bigger = startDeck(catalog, already, 3);
+  assert.equal(deckView(bigger).fits, true);
+  assert.equal(deckView(bigger).targetBytes, 3_000_000_000);
+  assert.equal(deckView(startDeck(catalog)).targetBytes, PHONE_TARGET_BYTES);
+  assert.throws(() => startDeck(catalog, [], 0));
+});

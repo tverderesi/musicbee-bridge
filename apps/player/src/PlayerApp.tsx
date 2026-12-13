@@ -10,13 +10,14 @@ import { ToSyncPage } from './features/to_sync/pages/ToSyncPage';
 export function PlayerApp() {
   useLastFmRuntime();
   const colors = useMusicColors();
-  const [shortlist, setShortlist] = useState(false);
+  const [shortlist, setShortlist] = useState<number | null>(null);
+  const showingShortlist = shortlist !== null;
   return <View style={styles.root}>
-    <View style={[styles.root, shortlist && styles.hidden]} accessibilityElementsHidden={shortlist}
-      importantForAccessibility={shortlist ? 'no-hide-descendants' : 'auto'}>
-      <PlayerPage onToSync={() => setShortlist(true)} settingsContent={<LastFmSettings colors={colors} />} />
+    <View style={[styles.root, showingShortlist && styles.hidden]} accessibilityElementsHidden={showingShortlist}
+      importantForAccessibility={showingShortlist ? 'no-hide-descendants' : 'auto'}>
+      <PlayerPage onToSync={setShortlist} settingsContent={<LastFmSettings colors={colors} />} />
     </View>
-    {shortlist && <ToSyncPage onBack={() => setShortlist(false)} />}
+    {shortlist !== null && <ToSyncPage targetGB={shortlist} onBack={() => setShortlist(null)} />}
   </View>;
 }
 const styles = StyleSheet.create({ root: { flex: 1 }, hidden: { display: 'none' } });

@@ -1,7 +1,8 @@
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-import type { PropsWithChildren } from 'react';
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useState, type PropsWithChildren } from 'react';
 import { useTranslation } from 'react-i18next';
 import { languages } from '../../../i18n';
+import { parsePhoneTargetInput, standardPhoneTargetGB } from '../../../phone-storage-target';
 import { formatTime } from '../entities/playback';
 import { playbackRates, sleepMinutes } from '../entities/settings';
 import { usePlaybackView } from '../store';
@@ -36,11 +37,14 @@ function Choice({ label, onPress, selected, disabled }: {
   </Pressable>;
 }
 
-export function PlayerSettings({ onToSync }: { onToSync: () => void }) {
+export function PlayerSettings({ onToSync }: { onToSync: (targetGB: number) => void }) {
   const { t, i18n } = useTranslation();
   const c = useMusicColors();
   const p = usePlaybackView();
   const locale = i18n.resolvedLanguage ?? 'en';
+  const [targetDraft, setTargetDraft] = useState<string | null>(null);
+  const targetGB = p.preferences.phoneTargetGB ?? standardPhoneTargetGB;
+  const parsedTarget = targetDraft === null ? targetGB : parsePhoneTargetInput(targetDraft);
   const seconds = p.sleepTimer.seconds;
   const canPlay = p.error !== 'errorNative';
   const repeatLabel = p.repeat === 'off' ? t('repeatOff') : p.repeat === 'all' ? t('repeatAll') : t('repeatOne');
@@ -77,8 +81,21 @@ export function PlayerSettings({ onToSync }: { onToSync: () => void }) {
           {p.deviceLibraryAvailable && <Choice label={t('importDeviceMusic')} disabled={p.busy} onPress={() => { void p.importDeviceLibrary(); }} />}
         </View>
       </Row>
-      <Row divided title={t('deckTitle')}>
-        <View style={styles.choices}><Choice label={t('settingsOpenDeck')} onPress={onToSync} /></View>
+      <Row divided title={t('settingsPhoneTarget')} description={t('settingsPhoneTargetHint')}>
+        <View style={styles.choices}>
+          <TextInput accessibilityLabel={t('settingsPhoneTarget')} keyboardType="number-pad"
+            editable={p.preferences.ready} maxLength={4} selectTextOnFocus
+            value={targetDraft ?? String(targetGB)} onChangeText={setTargetDraft}
+            style={[styles.targetInput, { color: c.text, backgroundColor: c.bg }]} />
+          <Choice label={t('settingsPhoneTargetSave')}
+            disabled={!p.preferences.ready || parsedTarget === null || parsedTarget === targetGB}
+            onPress={() => {
+              if (parsedTarget !== null && p.preferences.setPhoneTarget(parsedTarget)) setTargetDraft(null);
+            }} />
+        </View>
+        {targetDraft !== null && parsedTarget === null &&
+          <Text accessibilityRole="alert" style={{ color: c.error }}>{t('settingsPhoneTargetInvalid')}</Text>}
+        <Choice label={t('settingsOpenDeck')} onPress={() => onToSync(targetGB)} />
       </Row>
     </Section>
     <Section title={t('settingsAppearance')}>
@@ -106,6 +123,7 @@ const styles = StyleSheet.create({
   row: { paddingVertical: 15, gap: 7, alignItems: 'flex-start' },
   label: { fontSize: 17, fontWeight: '600' },
   description: { lineHeight: 19 },
+  targetInput: { minWidth: 72, minHeight: 44, borderRadius: 12, paddingHorizontal: 12, fontSize: 16 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   choice: { minHeight: 44, justifyContent: 'center', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8 },
 });

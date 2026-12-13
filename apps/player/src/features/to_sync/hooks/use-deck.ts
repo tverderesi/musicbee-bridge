@@ -10,8 +10,8 @@ const sample = Array.from({ length: 23 }, (_, index) => ({
 type Event = DeckEvent | { type: 'replace'; deck: Deck };
 const reduce = (deck: Deck, event: Event) => event.type === 'replace' ? event.deck : changeDeck(deck, event);
 
-export function useDeck() {
-  const [deck, dispatch] = useReducer(reduce, startDeck([]));
+export function useDeck(targetGB: number) {
+  const [deck, dispatch] = useReducer(reduce, startDeck([], [], targetGB));
   const [kind, setKind] = useState<'demo' | 'local' | null>(null);
   const [busy, setBusy] = useState(true);
   const [showList, setShowList] = useState(false);
@@ -26,12 +26,12 @@ export function useDeck() {
     void shortlist.open().then(({ tracks, reviews }) => {
       if (cancelled) return;
       lastSaved.current = reviews;
-      dispatch({ type: 'replace', deck: startDeck(tracks, reviews) });
+      dispatch({ type: 'replace', deck: startDeck(tracks, reviews, targetGB) });
       setKind('local');
     }).catch(() => { if (!cancelled) setError('deckErrorLoad'); })
       .finally(() => { if (!cancelled) setBusy(false); });
     return () => { cancelled = true; active.current = false; };
-  }, []);
+  }, [targetGB]);
 
   function update(event: DeckEvent) {
     if (busy) return;
@@ -67,7 +67,7 @@ export function useDeck() {
   function demo() {
     if (busy || kind === 'demo' || deck.tracks.length > 0) return;
     setKind('demo');
-    dispatch({ type: 'replace', deck: startDeck(sample) });
+    dispatch({ type: 'replace', deck: startDeck(sample, [], targetGB) });
     setError(null);
   }
 
