@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
-export const PHONE_TARGET_BYTES = 170_000_000_000;
+import { phoneTargetBytes, standardPhoneTargetGB } from '../../../phone-storage-target';
+
+export const PHONE_TARGET_BYTES = phoneTargetBytes(standardPhoneTargetGB);
 export const ROUND_SIZE = 20;
 const trackSchema = z.object({
   id: z.string().min(1).max(128),
@@ -24,11 +26,11 @@ const reviewSchema = z.object({
 });
 export type Review = z.infer<typeof reviewSchema>;
 export const readReviews = (json: string): Review[] => z.array(reviewSchema).max(2000).parse(JSON.parse(json));
-export type Deck = { tracks: Track[]; reviews: Review[]; remaining: number };
+export type Deck = { tracks: Track[]; reviews: Review[]; remaining: number; targetBytes: number };
 
-export function startDeck(tracks: Track[], reviews: Review[] = []): Deck {
+export function startDeck(tracks: Track[], reviews: Review[] = [], targetGB = standardPhoneTargetGB): Deck {
   const completed = reviews.length % ROUND_SIZE;
-  return { tracks, reviews, remaining: reviews.length === 0 ? ROUND_SIZE : completed === 0 ? 0 : ROUND_SIZE - completed };
+  return { tracks, reviews, targetBytes: phoneTargetBytes(targetGB), remaining: reviews.length === 0 ? ROUND_SIZE : completed === 0 ? 0 : ROUND_SIZE - completed };
 }
 
 export function deckView(state: Deck) {
@@ -37,8 +39,8 @@ export function deckView(state: Deck) {
   const bytes = playlist.reduce((sum, track) => sum + track.bytes, 0);
   const unreviewed = state.tracks.filter(track => !decisions.has(track.id));
   const current = state.remaining > 0 ? unreviewed[0] : undefined;
-  return { playlist, bytes, unreviewed: unreviewed.length, current,
-    fits: current !== undefined && current.bytes <= PHONE_TARGET_BYTES - bytes };
+  return { playlist, bytes, targetBytes: state.targetBytes, overBudget: bytes > state.targetBytes, unreviewed: unreviewed.length, current,
+    fits: current !== undefined && current.bytes <= state.targetBytes - bytes };
 }
 
 export type DeckEvent =

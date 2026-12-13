@@ -11,8 +11,11 @@ Each round contains up to 20 tracks. Swipe right to keep one track, left to skip
 or tap the equivalent buttons. Undo reverses the most recent choice. **To Sync**
 is a local preview playlist and persists app-privately for tracks with valid
 local grants. It does not upload, create a MusicBee playlist, copy, convert, or
-delete files. The storage target is 170 decimal GB (170,000,000,000 bytes), not a
-guarantee about available device storage. Unknown sizes never count as zero.
+delete files. The storage target defaults to 170 decimal GB. Change it in **Settings → On
+this device → Phone storage target**, then open the shortlist. The target is
+saved with this device's app-private preferences; it does not measure actual
+free space. Lowering it never removes earlier picks, but once above the
+target the deck prevents adding more. Unknown sizes never count as zero.
 
 ## State and invariants
 

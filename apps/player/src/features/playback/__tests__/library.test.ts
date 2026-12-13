@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { parsePhoneTargetInput } from '../../../phone-storage-target';
 import { groupTracks, matchingTracks, namedPlaylists, preferencesSchema } from '../entities/library';
 import { queuedNeighbor, shuffleTracks } from '../entities/playback';
 
@@ -50,4 +51,15 @@ test('orders album tracks by disc and track number, with unnumbered tracks last 
     { id: 't1', title: 'Track one', album: 'Demo', track: 1 },
   ];
   assert.deepEqual(groupTracks(tracks, 'albums', 'en')[0]?.tracks.map(track => track.id), ['t1', 't2', 'x', 'd2']);
+});
+
+test('optional storage target round-trips without affecting older library preferences', () => {
+  const previous = { favorites: ['x'], playlists: [] };
+  assert.deepEqual(preferencesSchema.parse(previous), previous);
+  assert.deepEqual(preferencesSchema.parse(JSON.parse(JSON.stringify({ ...previous, phoneTargetGB: 175 }))),
+    { ...previous, phoneTargetGB: 175 });
+  assert.deepEqual(preferencesSchema.parse({ ...previous, phoneTargetGB: 'sorted' }).favorites, ['x']);
+  assert.equal(preferencesSchema.parse({ ...previous, phoneTargetGB: 2001 }).phoneTargetGB, undefined);
+  assert.equal(parsePhoneTargetInput('128'), 128);
+  for (const invalid of ['', '0', '1e2', '-2', '1.5', '2001']) assert.equal(parsePhoneTargetInput(invalid), null);
 });

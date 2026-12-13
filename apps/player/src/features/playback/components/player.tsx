@@ -15,7 +15,7 @@ type MainTab = 'library' | 'settings';
 type Screen = MainTab | 'now' | 'queue' | 'lyrics';
 const symbols = { albums: 'albums', artists: 'artists', composers: 'composers', folders: 'folder', favorites: 'heart', genres: 'genres', playlists: 'playlists', tracks: 'tracks' } as const;
 
-export function Player({ onToSync, settingsContent }: { onToSync: () => void; settingsContent?: ReactNode }) {
+export function Player({ onToSync, settingsContent }: { onToSync: (targetGB: number) => void; settingsContent?: ReactNode }) {
   const { t, i18n } = useTranslation();
   const c = useMusicColors();
   const p = usePlaybackView();

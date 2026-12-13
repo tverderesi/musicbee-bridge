@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { audio } from '../service';
+import { phoneTargetGBSchema } from '../../../phone-storage-target';
 import { emptyPreferences, preferencesSchema } from '../entities/library';
 import type { Preferences } from '../entities/library';
 
@@ -39,6 +40,10 @@ export function useLibraryPreferences() {
   }
   return {
     ready, error, ...preferences,
+    setPhoneTarget: (gb: number) => {
+      const parsed = phoneTargetGBSchema.safeParse(gb);
+      return parsed.success && update(prev => ({ ...prev, phoneTargetGB: parsed.data }));
+    },
     toggleFavorite: (id: string) => update(prev => ({
       ...prev, favorites: prev.favorites.includes(id) ? prev.favorites.filter(value => value !== id) : [...prev.favorites, id],
     })),
